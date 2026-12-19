@@ -1,0 +1,260 @@
+@font-face {
+  font-family: Inter;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  font-display: swap;
+  font-weight: 100 900;
+}
+:root {
+  color-scheme: dark;
+  --purple: #372b59;
+  --indigo: #262752;
+  --teal: #23504c;
+  --sage: #425a4a;
+  --olive: #454936;
+  --bg: #101116;
+  --panel: #191a22;
+  --layer: #20212b;
+  --line: #2c2d38;
+  --field: #12131b;
+  --text: #f5f5fc;
+  --secondary: #cccedc;
+  --muted: #a2a4ba;
+  --brand: #b7a3ff;
+  --mint: #76dfc5;
+  --bad: #ffab9d;
+  --caution: #edd89a;
+  --a: #c0acff;
+  --b: #77dfc8;
+  --swatch0: #a690f9;
+  --swatch1: #829dff;
+  --swatch2: #60c6da;
+  --swatch3: #ffb381;
+  --swatch4: #ed91b3;
+  --swatch5: #8fd28d;
+  --swatch6: #ddce78;
+  --swatch7: #dd8e82;
+  --swatch8: #a8aabd;
+  --swatch9: #af98ef;
+  --swatch10: #d48ddb;
+  --swatch11: #7daec5;
+  --slosh: #5dd3b4;
+  --radius: 16px;
+  --small: 9px;
+  --gap: 20px;
+  --pad: 24px;
+  --max: 1240px;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: -0.012em;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  background: var(--bg);
+  color: var(--text);
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+h4,
+p,
+ul {
+  margin: 0;
+}
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.25;
+  font-weight: 610;
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(26px, 2.5vw, 34px);
+  letter-spacing: -0.04em;
+}
+h2 {
+  font-size: 19px;
+}
+h3 {
+  font-size: 16px;
+}
+p {
+  color: var(--muted);
+  line-height: 1.65;
+}
+strong,
+b {
+  font-weight: 600;
+}
+small {
+  font-size: 12px;
+  color: var(--muted);
+}
+a {
+  color: var(--brand);
+  text-underline-offset: 3px;
+}
+button,
+select,
+input {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  min-width: 0;
+}
+button {
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 510;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s,
+    filter 0.15s;
+}
+button:hover:not(:disabled) {
+  filter: brightness(1.14);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+input:not([type='checkbox'], [type='range']),
+select {
+  background: var(--field);
+  border: 1px solid #393a47;
+  border-radius: var(--small);
+  width: 100%;
+  padding: 10px 12px;
+  line-height: 20px;
+  min-height: 42px;
+  font-variant-numeric: tabular-nums;
+}
+input[type='checkbox'],
+input[type='range'] {
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+input[type='range'] {
+  width: 100%;
+  margin: 9px 0;
+}
+input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+}
+input::placeholder {
+  color: #808298;
+}
+input[aria-invalid='true'] {
+  border-color: var(--bad) !important;
+}
+select,
+summary {
+  cursor: pointer;
+}
+summary {
+  color: var(--secondary);
+  font-weight: 560;
+  line-height: 1.5;
+  padding: 6px 0;
+}
+details[open] > summary {
+  margin-bottom: 10px;
+}
+svg {
+  flex: none;
+  vertical-align: middle;
+}
+svg.lucide {
+  stroke-width: 1.8;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  font-weight: 470;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  color: var(--muted);
+  font-weight: 510;
+  font-size: 12px;
+}
+th:first-child,
+td:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+th:last-child,
+td:last-child {
+  padding-right: 0;
+}
+td:not(:first-child) {
+  white-space: nowrap;
+}
+tbody tr:last-child > td {
+  border: 0;
+}
+dialog {
+  color: var(--text);
+  padding: 0;
+  background: var(--panel);
+  border: 1px solid #393946;
+  border-radius: 18px;
+  max-height: 90dvh;
+  width: min(94%, 540px);
+  box-shadow: 0 20px 100px #0008;
+}
+dialog::backdrop {
+  background: #070810b5;
+  backdrop-filter: blur(5px);
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+::selection {
+  background: var(--purple);
+  color: white;
+}
+@media (max-width: 800px) {
+  :root {
+    --pad: 18px;
+    --gap: 14px;
+    --radius: 14px;
+  }
+  h2 {
+    font-size: 17px;
+  }
+  input,
+  select {
+    font-size: 16px;
+  }
+  th,
+  td {
+    padding: 10px 5px;
+  }
+}

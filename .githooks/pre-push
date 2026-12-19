@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+
+const remote = process.argv[2]
+const zero = /^0+$/
+const header =
+  /^(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(?:\([^()\s][^()]*\))?!?: \S.*$/
+const invalid = new Map()
+
+for (const update of readFileSync(0, 'utf8').split('\n')) {
+  if (!update) continue
+  const [, local, , previous] = update.split(' ')
+  if (zero.test(local)) continue // Deleting a ref introduces no commits.
+
+  // A new branch can share history with other branches already on this remote.
+  const range = zero.test(previous) ? [local, '--not', '--remotes=' + remote] : [previous + '..' + local]
+  const log = execFileSync('git', ['log', '-z', '--format=%h%n%B', ...range, '--'], {
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  })
+  for (const entry of log.split('\0')) {
+    if (!entry) continue
+    const [hash, subject] = entry.split('\n', 2)
+    if (!header.test(subject)) invalid.set(hash, subject)
+  }
+}
+
+if (invalid.size) {
+  console.error('Push blocked. Use Conventional Commits, for example "feat(budget): add shared goals".')
+  for (const [hash, subject] of invalid) console.error('  ' + hash + '  ' + subject)
+  process.exitCode = 1
+}

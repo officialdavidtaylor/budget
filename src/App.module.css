@@ -1,0 +1,263 @@
+.wrap,
+.top {
+  width: min(var(--max), 91%);
+  margin: auto;
+}
+.header {
+  background: #15161d;
+  border-bottom: 1px solid var(--line);
+}
+.top,
+.brand,
+.nav,
+.tools,
+.people,
+.title,
+.settings,
+.state {
+  display: flex;
+  align-items: center;
+}
+.top {
+  height: 76px;
+  justify-content: space-between;
+  gap: 18px;
+}
+.brand {
+  gap: 10px;
+  font-size: 24px;
+  font-weight: 665;
+  letter-spacing: -0.045em;
+}
+.brand img {
+  width: 39px;
+}
+.nav {
+  height: 100%;
+  gap: clamp(17px, 2.65vw, 40px);
+}
+.nav button {
+  height: 100%;
+  position: relative;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.nav button:hover {
+  color: var(--secondary);
+}
+.nav button[aria-current='page'] {
+  color: var(--brand);
+}
+.nav button[aria-current='page']:after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  height: 3px;
+  background: var(--brand);
+  border-radius: 5px 5px 0 0;
+  left: 0;
+  right: 0;
+}
+.tools {
+  gap: 16px;
+}
+.settings {
+  color: var(--muted);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.settings:hover,
+.settings[aria-current='page'] {
+  color: var(--brand);
+  background: var(--layer);
+}
+.people {
+  gap: 0;
+  border-left: 1px solid #383945;
+  padding-left: 20px;
+}
+.people span {
+  box-shadow: 0 0 0 3px #15161d;
+}
+.people span + span {
+  margin-left: -6px;
+}
+.people svg {
+  margin-left: 10px;
+  color: var(--muted);
+}
+.wrap {
+  padding: 36px 0 28px;
+  min-height: calc(100dvh - 76px);
+}
+.title {
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.state {
+  color: var(--muted);
+  font-size: 13px;
+  gap: 7px;
+  white-space: nowrap;
+}
+.state:hover {
+  color: var(--text);
+}
+.intro {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.controls .state {
+  margin-right: 6px;
+}
+.foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 8px;
+}
+.foot button {
+  font-size: 12px;
+}
+.recovery {
+  margin: 10vh auto;
+  width: min(92%, 550px);
+}
+@media (max-width: 990px) {
+  .top,
+  .wrap {
+    width: 94%;
+  }
+  .nav {
+    gap: 20px;
+  }
+  .nav button {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .top {
+    gap: 10px;
+  }
+  .tools {
+    gap: 8px;
+  }
+  .brand {
+    font-size: 21px;
+  }
+  .people {
+    padding-left: 12px;
+  }
+  .intro h1 {
+    font-size: 26px;
+  }
+  .controls {
+    gap: 8px;
+  }
+}
+@media (max-width: 800px) {
+  .top {
+    height: auto;
+    flex-wrap: wrap;
+    padding-top: 14px;
+    gap: 8px 0;
+  }
+  .nav {
+    order: 3;
+    width: 100%;
+    height: 54px;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .wrap {
+    padding-top: 24px;
+  }
+  .top,
+  .wrap {
+    width: 92%;
+  }
+  .tools {
+    gap: 14px;
+  }
+  .controls .state {
+    margin-right: auto;
+  }
+  .controls {
+    width: 100%;
+  }
+  .intro {
+    margin-bottom: 3px;
+  }
+  .controls > button:not(.state) {
+    padding: 0 12px;
+    font-size: 12px;
+    height: 36px;
+  }
+  .title {
+    gap: 9px;
+  }
+  .state {
+    font-size: 12px;
+    gap: 5px;
+  }
+}
+@media (max-width: 540px) {
+  .nav {
+    height: 61px;
+  }
+  .nav button {
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    padding: 0 3px;
+  }
+  .nav button svg {
+    height: 19px;
+  }
+  .intro h1 {
+    font-size: 24px;
+  }
+  .intro {
+    gap: 14px;
+  }
+  .controls .state svg:last-child {
+    display: none;
+  }
+  .controls .state {
+    font-size: 11px;
+  }
+  .controls > button:not(.state) {
+    gap: 5px;
+    padding: 0 10px;
+  }
+  .controls > button:not(.state) svg {
+    width: 14px;
+  }
+}
+@media (max-width: 420px) {
+  .controls > button:not(.state) {
+    font-size: 11px;
+    padding: 0 8px;
+  }
+  .controls .state span {
+    display: none;
+  }
+  .intro h1 {
+    font-size: 22px;
+  }
+}

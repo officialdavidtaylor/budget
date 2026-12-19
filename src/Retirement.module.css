@@ -1,0 +1,123 @@
+.columns {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: var(--gap);
+}
+.ageFields,
+.keys,
+.holding,
+.slider {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.holding {
+  grid-template-columns: 1.4fr 1fr 1fr 0.9fr auto;
+}
+.track {
+  margin: 15px 0 10px;
+  height: 7px;
+  background: var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.track > div {
+  height: 100%;
+  background: var(--mint);
+}
+.slider {
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+}
+.compare td:nth-child(3) {
+  color: var(--mint);
+}
+.compare td:first-child {
+  min-width: 100px;
+}
+.plot {
+  height: clamp(150px, 18vw, 280px);
+  width: 100%;
+}
+.keys {
+  background: var(--field);
+  border-radius: 12px;
+  padding: 16px;
+}
+.keys > div {
+  gap: 4px;
+}
+.keys strong {
+  font-size: 17px;
+  font-weight: 560;
+}
+.data {
+  max-height: 360px;
+}
+@media (max-width: 990px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+  .holding {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .keys {
+    grid-template-columns: 1fr;
+  }
+  .keys > div {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .keys strong {
+    font-size: 14px;
+  }
+  .ageFields {
+    gap: 6px;
+  }
+  .slider {
+    gap: 8px;
+  }
+}
+@media (max-width: 610px) {
+  .compare,
+  .compare thead,
+  .compare tbody {
+    display: block;
+  }
+  .compare tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    border-bottom: 1px solid var(--line);
+    padding-block: 12px;
+  }
+  .compare tr > * {
+    border: 0;
+    padding: 0;
+    font-size: clamp(10px, 2.8vw, 13px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .compare tr > *:first-child {
+    grid-column: 1/-1;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .compare tr > *:nth-child(2) {
+    text-align: left;
+  }
+  .compare tr > *:nth-child(3) {
+    text-align: center;
+  }
+  .compare thead tr {
+    padding-top: 0;
+  }
+  .compare tbody tr:last-child {
+    border-bottom: 0;
+  }
+}

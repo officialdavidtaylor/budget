@@ -1,0 +1,257 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.tight {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.row,
+.spread,
+.actions,
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.spread {
+  justify-content: space-between;
+  gap: 14px;
+}
+.actions {
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.check {
+  flex-wrap: nowrap;
+  color: var(--secondary);
+}
+.two,
+.three {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.panel,
+.flat {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.panel {
+  padding: var(--pad);
+}
+.pad {
+  padding: var(--pad);
+}
+.primary,
+.button,
+.danger,
+.mini,
+.icon {
+  padding: 0 16px;
+  height: 40px;
+  line-height: 1;
+  border-radius: var(--small);
+  font-size: 13px;
+  white-space: nowrap;
+  font-weight: 560;
+}
+.primary {
+  background: var(--brand);
+  color: #19132b;
+}
+.button,
+.mini {
+  background: var(--layer);
+  border: 1px solid #363744;
+  color: var(--text);
+}
+.mini {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  gap: 7px;
+}
+.icon {
+  height: 34px;
+  width: 34px;
+  flex: none;
+  padding: 0;
+  color: var(--muted);
+}
+.icon:hover {
+  background: var(--line);
+  color: var(--text);
+}
+.danger {
+  background: #592c33;
+  color: #ffced0;
+}
+.link {
+  color: var(--brand);
+  font-size: 13px;
+}
+.muted {
+  color: var(--muted);
+}
+.good {
+  color: var(--mint);
+}
+.bad {
+  color: var(--bad);
+}
+.warn,
+.notice {
+  background: color-mix(in srgb, var(--olive) 45%, var(--panel));
+  border-radius: 11px;
+  padding: 14px 16px;
+  color: var(--caution);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.notice {
+  background: color-mix(in srgb, var(--indigo) 47%, var(--panel));
+  color: var(--secondary);
+}
+.warn button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 4px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 490;
+  min-width: 0;
+}
+.field input,
+.field select {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 440;
+}
+.field small {
+  font-weight: 400;
+}
+.money {
+  position: relative;
+  display: block;
+}
+.money input:not([type='checkbox']) {
+  padding-left: 28px;
+}
+.money::before {
+  position: absolute;
+  content: '$';
+  top: 10px;
+  left: 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.avatar {
+  background: var(--a);
+  color: #231946;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-weight: 650;
+  flex: none;
+  font-size: 14px;
+}
+.avatar[data-i='1'] {
+  background: var(--b);
+  color: #11332e;
+}
+.pill {
+  background: color-mix(in srgb, var(--sage) 44%, var(--bg));
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 50px;
+  color: var(--mint);
+  font-weight: 550;
+}
+.pill[data-state='Incomplete'] {
+  background: var(--olive);
+  color: #f9e9ab;
+}
+.pill[data-state='Shortfall'] {
+  background: #522e30;
+  color: var(--bad);
+}
+.value {
+  font-size: 25px;
+  letter-spacing: -0.035em;
+  font-weight: 580;
+}
+.scroll {
+  overflow: auto;
+  max-width: 100%;
+}
+.rule {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.truncate {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 14ch;
+  display: inline-block;
+}
+@media (max-width: 800px) {
+  .two,
+  .three {
+    grid-template-columns: 1fr;
+  }
+  .field input,
+  .field select {
+    font-size: 16px;
+  }
+  .panel {
+    padding: var(--pad);
+  }
+  .avatar {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+  }
+  .fields {
+    gap: 10px;
+  }
+  .head {
+    gap: 9px;
+  }
+  .value {
+    font-size: 22px;
+  }
+}

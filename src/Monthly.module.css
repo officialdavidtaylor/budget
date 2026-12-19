@@ -1,0 +1,102 @@
+.stick {
+  position: sticky;
+  top: 8px;
+  display: flex;
+  gap: 12px 48px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 16px var(--pad);
+  z-index: 2;
+  box-shadow: 0 8px 14px #0a0b1033;
+}
+.stick > div:not(.buttons) {
+  display: grid;
+  gap: 3px;
+  max-width: 25%;
+}
+.stick strong {
+  font-size: 20px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.buttons {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+select.filter {
+  width: auto;
+  max-width: 200px;
+}
+.group > div {
+  padding: 13px var(--pad);
+  background: #ffffff02;
+  border-radius: var(--radius);
+}
+.catName {
+  text-align: left;
+  max-width: 72%;
+  overflow-wrap: anywhere;
+}
+.expense {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)) 18px;
+  align-items: center;
+  gap: 10px 20px;
+  border-top: 1px solid var(--line);
+  width: 100%;
+  padding: 14px var(--pad);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.expense span:first-child {
+  text-align: left;
+}
+.expense span small {
+  display: block;
+  margin-top: 3px;
+  font-weight: 410;
+  font-size: 12px;
+}
+.expense svg {
+  color: var(--muted);
+}
+.expense:hover {
+  background: var(--layer);
+}
+@media (max-width: 720px) {
+  .stick {
+    gap: 10px 20px;
+    padding-block: 11px;
+    justify-content: space-between;
+  }
+  .stick > div:not(.buttons) {
+    max-width: 45%;
+  }
+  .buttons {
+    width: 100%;
+  }
+  .buttons button {
+    flex: 1;
+    height: 34px;
+  }
+  .expense {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .expense span:nth-child(3) {
+    text-align: left;
+  }
+  .expense span:nth-child(n + 3) {
+    color: var(--brand);
+  }
+  .expense span:nth-child(4) {
+    color: var(--mint);
+  }
+  .expense svg {
+    display: none;
+  }
+}

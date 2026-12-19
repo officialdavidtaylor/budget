@@ -158,6 +158,32 @@
 .field small {
   font-weight: 400;
 }
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.fieldLabel button {
+  color: var(--brand);
+  width: 24px;
+  height: 24px;
+  margin-block: -3px;
+}
+.tooltip {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(260px, 80vw);
+  padding: 10px 14px;
+  color: var(--text);
+  background: var(--layer);
+  border: 1px solid #48495a;
+  border-radius: var(--small);
+  box-shadow: 0 6px 20px #0005;
+  font-weight: 440;
+}
 .money {
   position: relative;
   display: block;

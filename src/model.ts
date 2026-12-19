@@ -9,6 +9,8 @@ const age = z.int().min(0).max(120).nullable()
 const id = z.string().trim().min(1).max(100)
 const name = z.string().max(64)
 const owner = z.enum(['a', 'b', 'shared'])
+export const accountTypes = { brokerage: 'Brokerage', taxAdvantaged: '401(k) / IRA', hsa: 'HSA' }
+const accountType = z.enum(['brokerage', 'taxAdvantaged', 'hsa'])
 const entry = z
   .strictObject({ method: z.enum(['annual', 'check', 'percent']), amountCents: amount, percent })
   .refine((v) => (v.method === 'percent' ? v.amountCents === null : v.percent === null))
@@ -50,8 +52,17 @@ const expense = z.strictObject({
   cadence: z.enum(['monthly', 'annual']),
   split: z.enum(['equal', 'proportional', 'a', 'b']),
   starter: z.boolean(),
+  accountType: accountType.optional(),
 })
-const balance = z.strictObject({ id, name, owner, amountCents: amount, growth })
+const balance = z.strictObject({
+  id,
+  name,
+  owner,
+  amountCents: amount,
+  growth,
+  // Older plans have no access information. Keep those balances separate until classified.
+  accountType: accountType.optional(),
+})
 export const planSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
@@ -178,6 +189,7 @@ export function createPlan(example = false): Plan {
           {
             id: 'joint',
             name: 'Joint investments',
+            accountType: 'brokerage',
             owner: 'shared',
             amountCents: cents(10000000),
             growth: null,

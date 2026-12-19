@@ -2,6 +2,9 @@ import { both, cents, divide, monthly, rate, ratio, round, sum, usd } from './mo
 import type { Pair } from './money'
 import type { Entry, Person, Plan } from './model'
 
+export const employeeLimit = cents(2450000)
+export const additionsLimit = cents(7200000)
+
 export const rules = (joint: boolean) => ({
   federal: {
     deduction: joint ? 32200 : 16100,
@@ -53,13 +56,17 @@ export function wages(p: Person) {
   const federal = cents(Math.max(0, fica - traditional))
   const california = cents(Math.max(0, sum(gross, employerHsa, -insurance, -traditional)))
   const warnings: string[] = []
-  if (deferrals > 2450000)
+  if (deferrals > employeeLimit)
     warnings.push(
-      'Check traditional and Roth 401(k) contributions against the ' + usd(2450000) + ' employee limit.',
+      'Check traditional and Roth 401(k) contributions against the ' +
+        usd(employeeLimit) +
+        ' employee limit.',
     )
-  if (sum(deferrals, match) > Math.min(7200000, gross))
+  if (sum(deferrals, match) > Math.min(additionsLimit, gross))
     warnings.push(
-      'Check contributions and match against pay and the ' + usd(7200000) + ' annual additions limit.',
+      'Check contributions and match against pay and the ' +
+        usd(additionsLimit) +
+        ' annual additions limit.',
     )
   const limit = p.familyHsa ? 875000 : 440000
   if (sum(hsa, employerHsa) > limit)

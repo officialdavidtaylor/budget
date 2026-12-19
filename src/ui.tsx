@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { CircleCheck, TriangleAlert, X } from 'lucide-react'
+import { CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
 import type { Cents } from './money'
 import { dollars, parseMoney, usd } from './money'
 import type { Budget } from './budget'
@@ -101,13 +101,16 @@ export function Money({ label, value, change, placeholder = '0.00' }: Numeric<Ce
 }
 export function Num({
   label,
+  hint,
   value,
   change,
   min = 0,
   max = 120,
   decimal = false,
   placeholder = '',
-}: Numeric<number> & { min?: number; max?: number; decimal?: boolean }) {
+}: Numeric<number> & { min?: number; max?: number; decimal?: boolean; hint?: string }) {
+  const id = useId()
+  const [showHint, setShowHint] = useState(false)
   const [raw, setRaw] = useState<string | null>(null)
   const valid = (s: string) =>
     s !== '' &&
@@ -116,9 +119,38 @@ export function Num({
     (decimal ? /^-?(?:\d+\.?\d*|\.\d+)$/ : /^\d+$/).test(s)
   const invalid = !!raw && !valid(raw)
   return (
-    <label className={u.field}>
-      {label}
+    <div className={u.field}>
+      <div className={u.fieldLabel}>
+        <label htmlFor={id}>{label}</label>
+        {hint && (
+          <>
+            <button
+              type="button"
+              aria-label={'About ' + label}
+              aria-describedby={id + '-hint'}
+              onMouseEnter={() => setShowHint(true)}
+              onMouseLeave={() => setShowHint(false)}
+              onFocus={() => setShowHint(true)}
+              onBlur={() => setShowHint(false)}
+              onClick={(e) => {
+                e.currentTarget.focus()
+                setShowHint(true)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setShowHint(false)
+              }}
+            >
+              <Info size={15} />
+            </button>
+            <span id={id + '-hint'} role="tooltip" className={u.tooltip} hidden={!showHint}>
+              {hint}
+            </span>
+          </>
+        )}
+      </div>
       <input
+        id={id}
+        aria-describedby={hint ? id + '-hint' : undefined}
         aria-label={label}
         aria-invalid={invalid}
         inputMode={decimal ? 'decimal' : 'numeric'}
@@ -138,7 +170,7 @@ export function Num({
           Use {decimal ? 'a number' : 'a whole number'} from {min} to {max}.
         </small>
       )}
-    </label>
+    </div>
   )
 }
 export function Select<T extends string>({

@@ -219,6 +219,141 @@ test('distinct cutoffs, zero return, mixed balances, invalid coast and insuffici
   plan.retirement.withdrawal = 4.1
   assert.equal(project(plan, b), null)
 })
+test('maxing a 401(k) fills only unused employee room and uses the selected tax treatment', () => {
+  const plan = createPlan(true)
+  const a = plan.partners[0]
+  a.traditional = { method: 'percent', percent: 5, amountCents: null }
+  a.roth = { method: 'check', percent: null, amountCents: cents(5000) }
+  const b = budget(plan)
+  const original = structuredClone(plan)
+  const baseline = project(plan, b)!.base!.coast!
+  const roth = project(plan, b, 50000, 'b', ['roth', null])!.base!.coast!
+  const trad = project(plan, b, 50000, 'b', ['traditional', null])!.base!.coast!
+  assert.equal(roth.deferrals[0].current, 655000)
+  assert.equal(roth.deferrals[0].added, 1795000)
+  assert.equal(roth.deferrals[1].added, 0)
+  assert.equal(roth.remaining[1], b.slosh[1] - 50000)
+  assert.equal(roth.remaining[0], monthly(b.pay[0].takeHome - 1795000) - b.planned[0])
+  assert.ok(trad.remaining[0] > roth.remaining[0])
+  assert.ok(trad.remaining[0] < b.slosh[0])
+  assert.deepEqual(trad.scenarios, roth.scenarios)
+  assert.deepEqual(trad.scenarios[0], baseline.scenarios[0])
+  assert.ok(trad.scenarios[1].crossing < trad.scenarios[0].crossing)
+  assert.equal(trad.path[180].need, baseline.path[180].need)
+  assert.deepEqual(plan, original)
+})
+
+test('joint tax preview, exact annual maximum, fixed match and different coast ages', () => {
+  const plan = createPlan(true)
+  plan.joint = true
+  plan.retirement.growth = 0
+  plan.partners[0].stop = 36
+  plan.partners[1].stop = 37
+  plan.partners[0].traditional.amountCents = cents(100000)
+  const b = budget(plan)
+  const c = project(plan, b, 50000, 'a', ['traditional', 'roth'])!.base!.coast!
+  const preview = structuredClone(plan)
+  preview.partners[0].traditional.amountCents = cents(2450000)
+  preview.partners[1].roth.amountCents = cents(1850000)
+  assert.deepEqual(
+    c.remaining,
+    incomes(preview).map((v, i) => v.cash - b.planned[i] - c.assigned[i]),
+  )
+  const extra = c.accessAt(24)[1]
+  assert.equal(extra.brokerage, 10000000 + (b.investments[0] + 50000) * 12 + b.investments[1] * 24)
+  assert.equal(extra.taxAdvantaged, 3 * 2450000 + 12 * monthly(50000) + 24 * monthly(225000))
+  assert.equal(extra.total, c.scenarios[1].atStop)
+  assert.equal(extra.total, c.scenarios[1].atRetirement)
+  assert.equal(extra.available, extra.brokerage)
+  assert.equal(extra.reserved, extra.taxAdvantaged)
+  assert.ok(c.path[25].balances[1] > extra.total)
+})
+
+test('401(k) room respects wages, match, annual additions, current deferrals and retirement', () => {
+  const plan = createPlan(true)
+  plan.expenses = []
+  const [a, b] = plan.partners
+  const simulate = () => project(plan, budget(plan), 0, 'a', ['roth', 'traditional'])!.base!.coast!
+  a.payCents = cents(2000000)
+  b.traditional.amountCents = cents(2450000)
+  assert.deepEqual(
+    simulate().deferrals.map((d) => d.added),
+    [2000000 - 60000 - 900000, 0],
+  )
+  a.payCents = cents(10000000)
+  a.ceiling = 10
+  a.matchRate = 600
+  b.job = 'none'
+  assert.deepEqual(
+    simulate().deferrals.map((d) => d.added),
+    [7200000 - 5400000 - 900000, 0],
+  )
+  a.stop = a.retire = a.age
+  const c = simulate()
+  assert.deepEqual(
+    c.deferrals.map((d) => d.type),
+    [null, null],
+  )
+  assert.deepEqual(c.scenarios[0], c.scenarios[1])
+})
+
+test('account access changes at the owner’s 59½ birthday, with separate HSA and shared cutoffs', () => {
+  const plan = createPlan(true)
+  plan.retirement.growth = 0
+  const [a, b] = plan.partners
+  a.stop = a.age = 59
+  b.stop = b.age = 58
+  const holding = plan.balances[0]
+  plan.balances.push(
+    { ...holding, id: '401k', owner: 'a', accountType: 'taxAdvantaged', amountCents: cents(200000) },
+    { ...holding, id: 'combined', accountType: 'taxAdvantaged', amountCents: cents(300000) },
+    { ...holding, id: 'hsa', owner: 'a', accountType: 'hsa', amountCents: cents(100000) },
+    { ...holding, id: 'old', accountType: undefined, amountCents: cents(400000) },
+  )
+  const c = project(plan, budget(plan), 1000, 'a', ['roth', 'traditional'])!.base!.coast!
+  for (const [m, released] of [
+    [5, 0],
+    [6, 200000],
+    [17, 200000],
+    [18, 500000],
+    [72, 600000],
+  ]) {
+    for (const v of c.accessAt(m)) {
+      assert.equal(v.available, 10000000 + released)
+      assert.equal(v.reserved, 600000 - released)
+      assert.equal(v.unknown, 400000)
+      assert.equal(v.available + v.reserved + v.unknown, v.total)
+    }
+  }
+})
+
+test('investments keep their own returns and types across backups and reconcile with both paths', () => {
+  const plan = createPlan(true)
+  plan.balances[0].growth = 3
+  plan.expenses[10].accountType = 'taxAdvantaged'
+  plan.partners[1].hsa.amountCents = cents(120000)
+  plan.partners[1].employerHsa.amountCents = cents(60000)
+  const before = project(plan, budget(plan))!.base!.coast!
+  assert.equal(before.accessAt(12)[0].hsa, 0)
+  plan.retirement.includeHsa = true
+  const restored = validate(JSON.parse(JSON.stringify(makeSnapshot(plan, 1)))).plan
+  const c = project(restored, budget(restored), 50000, 'a', [null, 'roth'])!.base!.coast!
+  assert.equal(c.accessAt(12)[0].brokerage, 10300000)
+  assert.equal(c.accessAt(1)[0].hsa, 15000)
+  assert.equal(c.accessAt(1)[0].taxAdvantaged, 245000)
+  assert.equal(c.accessAt(1)[1].brokerage - c.accessAt(1)[0].brokerage, 50000)
+  for (let m = 0; m <= 360; m++) {
+    c.accessAt(m).forEach((v, i) => {
+      assert.equal(v.total, v.brokerage + v.taxAdvantaged + v.hsa)
+      assert.equal(v.total, v.available + v.reserved)
+      if (m < 294) assert.equal(v.available, v.brokerage)
+      else if (m < 360) assert.equal(v.reserved, v.hsa)
+      else assert.equal(v.reserved, 0)
+      if (m <= c.last) assert.equal(v.total, c.path[m].balances[i])
+      if (m === 360) assert.equal(v.total, c.scenarios[i].atRetirement)
+    })
+  }
+})
 test('reject invalid backups, including unsafe or fractional cents', () => {
   const p = monthlyExample()
   const data = JSON.parse(JSON.stringify(makeSnapshot(p, 42)))

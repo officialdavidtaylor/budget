@@ -59,7 +59,8 @@ export function budget(plan: Plan) {
   const slosh = both((i) => sum(cash[i], -planned[i])),
     left = sum(...slosh)
   const status = errors.length ? 'Incomplete' : slosh.some((v) => v < 0) ? 'Shortfall' : 'Covered'
-  const investments = both((i) => sum(...groups.filter((c) => c.invest).map((c) => c.parts[i])))
+  const investmentRows = groups.filter((c) => c.invest).flatMap((c) => c.rows)
+  const investments = both((i) => sum(...investmentRows.map((r) => r.parts[i])))
   const payroll = sum(...pay.map((p) => p.payroll))
   const investing = weight(sum(payroll, ...investments), sum(...pay.map((p) => p.net)))
   const savings = both((i) =>
@@ -80,6 +81,7 @@ export function budget(plan: Plan) {
     slosh,
     left,
     status,
+    investmentRows,
     investments,
     payroll,
     investing,

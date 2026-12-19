@@ -461,7 +461,7 @@ export function Outlook({ b, plan, go }: Omit<Props, 'edit'>) {
                   value={
                     result.base.coast?.required
                       ? result.base.coast.required.map((v, i) => b.names[i] + ' ' + usd(v)).join(' · ')
-                      : 'Check stop ages'
+                      : 'Check coast ages'
                   }
                 />
               </>

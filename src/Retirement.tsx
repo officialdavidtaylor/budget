@@ -1,20 +1,18 @@
 import { useState } from 'react'
 import { ChevronDown, Plus, RotateCcw, SlidersHorizontal, Trash2, X } from 'lucide-react'
-import { duration, project } from './projection'
-import type { Projection, Funder } from './projection'
-import { newId } from './model'
-import type { Balance, Person, Plan } from './model'
+import { ages, duration, nominal, project } from './projection'
+import { AccountAccess, BrokerageBridge, Milestones } from './RetirementMilestones'
+import type { ScenarioProps } from './RetirementMilestones'
+import type { BridgeOptions, Projection, Funder, Max401k } from './projection'
+import { accountTypes, newId } from './model'
+import { employeeLimit } from './pay'
+import type { Balance, Person } from './model'
 import type { EditorProps } from './Monthly'
 import { cents, pct, signed, sum, usd } from './money'
 import type { Cents } from './money'
 import { cx, Line, Money, Num, Select, u } from './ui'
 import s from './Retirement.module.css'
 
-type Base = NonNullable<Projection['base']>
-type Coast = NonNullable<Base['coast']>
-type ScenarioProps = EditorProps & { coast: Coast }
-const ages = (plan: Plan, m: number) => plan.partners.map((v) => duration(v.age! * 12 + m)).join(' / ')
-const nominal = (m: number) => (m === 0 ? 'today' : 'in ' + duration(m))
 function Assumptions({ plan, b, update }: EditorProps) {
   const r = plan.retirement
   const set = (v: Partial<typeof r>) => update({ ...plan, retirement: { ...r, ...v } })
@@ -58,7 +56,7 @@ function Assumptions({ plan, b, update }: EditorProps) {
                 checked={r.includeHsa}
                 onChange={(e) => set({ includeHsa: e.target.checked })}
               />
-              Include future HSA savings
+              Include future payroll HSA savings
             </label>
           </div>
         </div>
@@ -74,8 +72,17 @@ function Assumptions({ plan, b, update }: EditorProps) {
                 <h3>{b.names[i]}</h3>
                 <div className={s.ageFields}>
                   <Num label="Current age" value={p.age} change={(age) => change({ age })} />
-                  <Num label="Stop saving" value={p.stop} change={(stop) => change({ stop })} />
-                  <Num label="Retire by" value={p.retire} change={(retire) => change({ retire })} />
+                  <Num
+                    label="Coast age"
+                    hint="The age when you no longer need to contribute because your investments can grow to your retirement target on their own."
+                    value={p.stop}
+                    change={(stop) => change({ stop })}
+                  />
+                  <Num
+                    label="Retirement goal age"
+                    value={p.retire}
+                    change={(retire) => change({ retire })}
+                  />
                 </div>
                 {(p.age == null ||
                   p.retire == null ||
@@ -83,7 +90,7 @@ function Assumptions({ plan, b, update }: EditorProps) {
                   p.age > p.stop ||
                   p.stop > p.retire) && (
                   <small className={u.bad}>
-                    Choose a stop age from the current age through retirement.
+                    Choose a coast age from the current age through retirement.
                   </small>
                 )}
               </div>
@@ -100,7 +107,13 @@ function Assumptions({ plan, b, update }: EditorProps) {
               ...plan,
               balances: [
                 ...plan.balances,
-                { id: newId(), name: '', amountCents: null, growth: null, owner: 'shared' },
+                {
+                  id: newId(),
+                  name: '',
+                  amountCents: null,
+                  growth: null,
+                  owner: 'shared',
+                },
               ],
             })
           }
@@ -125,6 +138,12 @@ function Assumptions({ plan, b, update }: EditorProps) {
                 onChange={(e) => change({ name: e.target.value })}
               />
             </label>
+            <Select
+              label="Account type"
+              value={v.accountType ?? ''}
+              options={{ '': 'Choose type', ...accountTypes }}
+              change={(accountType) => change({ accountType: accountType || undefined })}
+            />
             <Select
               label="Owner"
               value={v.owner}
@@ -156,9 +175,35 @@ function Assumptions({ plan, b, update }: EditorProps) {
         )
       })}
       <p>
-        Enter shared investments once. Leave their return blank to use the annual return above. Include
-        anticipated taxes and healthcare in spending, then subtract reliable outside income.
+        Enter shared investments once. Choose an account type to see when funds become available. Leave
+        the return blank to use the annual return above. Include anticipated taxes and healthcare in
+        spending, then subtract reliable outside income.
       </p>
+      {b.investmentRows.length > 0 && (
+        <div className={cx(u.rule, u.tight)}>
+          <h3>Monthly investments</h3>
+          <small>
+            These items count toward retirement in your monthly plan. Payroll contributions are included
+            separately.
+          </small>
+          <div className={u.fields}>
+            {b.investmentRows.map((item) => (
+              <Select
+                key={item.id}
+                label={item.name + ' · ' + usd(item.amount) + ' / month'}
+                value={item.accountType ?? 'brokerage'}
+                options={accountTypes}
+                change={(accountType) =>
+                  update({
+                    ...plan,
+                    expenses: plan.expenses.map((e) => (e.id === item.id ? { ...e, accountType } : e)),
+                  })
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -169,11 +214,11 @@ function Summary({ result, b }: { result: Projection; b: EditorProps['b'] }) {
     <section className={cx(u.panel, u.stack)}>
       <h2>Household target</h2>
       <Line label="Today’s dollars" value={usd(result.today)} />
-      <Line label={'At retirement ' + nominal(result.horizon)} value={usd(result.future)} />
+      <Line label={'At the goal ' + nominal(result.horizon)} value={usd(result.future)} />
       {base ? (
         <>
           <div className={u.rule}>
-            <p>Projected assets at retirement</p>
+            <p>Projected assets at the goal</p>
             <div className={u.value}>{usd(base.assets)}</div>
             <div className={s.track}>
               <div style={{ width: Math.min(100, base.funded * 100) + '%' }} />
@@ -185,8 +230,10 @@ function Summary({ result, b }: { result: Projection; b: EditorProps['b'] }) {
               </strong>
             </div>
           </div>
-          <p>Includes monthly deposits and employer contributions until each person retires.</p>
-          <h3 className={u.rule}>Monthly savings to stop early</h3>
+          <p>
+            Includes monthly deposits and employer contributions until each person’s retirement goal age.
+          </p>
+          <h3 className={u.rule}>Monthly savings to coast</h3>
           {coast ? (
             <>
               {!base.gap && <div className={u.good}>Can coast now</div>}
@@ -232,7 +279,7 @@ function Summary({ result, b }: { result: Projection; b: EditorProps['b'] }) {
               </small>
             </>
           ) : (
-            <p className={u.warn}>Check both stop ages to calculate your coast plan.</p>
+            <p className={u.warn}>Check both coast ages to calculate your coast plan.</p>
           )}
         </>
       ) : (
@@ -241,23 +288,80 @@ function Summary({ result, b }: { result: Projection; b: EditorProps['b'] }) {
     </section>
   )
 }
-function Comparison({ plan, b, coast }: ScenarioProps) {
+function MaxContributions({ plan, b, coast, change }: ScenarioProps & { change: (v: Max401k) => void }) {
+  return (
+    <div className={cx(u.tight, u.rule)}>
+      <div className={cx(u.fields, s.deferrals)}>
+        {coast.deferrals.map(({ current, room, type, limit, monthlyAdded }, i) => {
+          const set = (choice: Max401k[number]) => {
+            const next: Max401k = [coast.deferrals[0].type, coast.deferrals[1].type]
+            next[i] = choice
+            change(next)
+          }
+          const pay = b.pay[i]
+          const name = b.names[i]
+          const preferred = pay.roth && !pay.traditional ? 'roth' : 'traditional'
+          let status = usd(current) + (type ? ' → ' : ' of ') + usd(limit) + ' / year'
+          if (!pay.gross) status = 'No wages'
+          else if (plan.partners[i].age === plan.partners[i].retire) status = 'Already at retirement'
+          else if (current > limit) status = 'Above limit · review Income'
+          else if (current === limit) status = 'Already at the limit'
+          return (
+            <div className={s.deferral} key={i}>
+              <label className={u.check}>
+                <input
+                  type="checkbox"
+                  disabled={!room}
+                  checked={!!type}
+                  onChange={(e) => set(e.target.checked ? preferred : null)}
+                />
+                Max out {name}’s 401(k)
+              </label>
+              <small>{status}</small>
+              {type && (
+                <>
+                  <Select
+                    label={name + '’s extra 401(k)'}
+                    value={type}
+                    options={{ traditional: 'Traditional', roth: 'Roth' }}
+                    change={set}
+                  />
+                  <strong className={u.good}>{signed(monthlyAdded)} / month</strong>
+                </>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <small>
+        Roth and traditional contributions share the {usd(employeeLimit)} employee limit for 2026. Pay
+        and plan limits may lower it. Catch-up contributions are excluded.
+        {coast.deferrals.some((d) => d.type) &&
+          ' Traditional contributions can lower income taxes today. Roth contributions use after-tax pay.'}
+      </small>
+    </div>
+  )
+}
+function Comparison({ plan, coast }: ScenarioProps) {
   const [now, extra] = coast.scenarios
-  const gained = now.crossing >= 0 && extra.crossing >= 0 ? now.crossing - extra.crossing : null
-  const age = (month: number, i: number) =>
-    month < 0
-      ? 'Not reached'
-      : month === 0
-        ? 'Can coast now'
-        : duration(plan.partners[i].age! * 12 + month)
   const H = coast.path.length - 1
+  const time = (m: number) =>
+    m < 0 ? 'Not reached' : m === H ? 'At goal' : m === 0 ? 'Now' : duration(m)
+  const timing = (label: string, current: number, proposed: number) => (
+    <tr>
+      <td>{label}</td>
+      <td>{time(current)}</td>
+      <td>{time(proposed)}</td>
+      <td>{current < 0 || proposed < 0 ? '—' : current - proposed + ' mo'}</td>
+    </tr>
+  )
   const rows: [string, number, number][] = [
     ['Monthly investment', now.monthly, extra.monthly],
     ['Coast FIRE today', coast.path[0].need, coast.path[0].need],
-    ['Needed at stop', coast.path[coast.last].need, coast.path[coast.last].need],
-    ['Projected at stop', now.atStop, extra.atStop],
+    ['Needed to coast', coast.path[coast.last].need, coast.path[coast.last].need],
+    ['At planned coast', now.atStop, extra.atStop],
     ['Surplus or gap', now.difference, extra.difference],
-    ['At retirement', now.atRetirement, extra.atRetirement],
+    ['At retirement goal', now.atRetirement, extra.atRetirement],
   ]
   return (
     <>
@@ -265,21 +369,15 @@ function Comparison({ plan, b, coast }: ScenarioProps) {
         <table className={s.compare}>
           <thead>
             <tr>
-              <th>Coast age</th>
+              <th>Time to reach</th>
               <th>Current</th>
               <th>With extra</th>
               <th>Change</th>
             </tr>
           </thead>
           <tbody>
-            {b.names.map((name, i) => (
-              <tr key={i}>
-                <td>{name}</td>
-                <td>{age(now.crossing, i)}</td>
-                <td>{age(extra.crossing, i)}</td>
-                <td>{gained == null ? '—' : gained + ' mo'}</td>
-              </tr>
-            ))}
+            {timing('Coast FIRE', now.crossing, extra.crossing)}
+            {timing('Early retirement', now.early?.month ?? -1, extra.early?.month ?? -1)}
             {rows.map(([label, x, y]) => (
               <tr key={label}>
                 <td>{label}</td>
@@ -300,8 +398,8 @@ function Comparison({ plan, b, coast }: ScenarioProps) {
           ),
       )}
       <small>
-        Preferred stop {nominal(coast.last)} at ages {ages(plan, coast.last)}. Retirement {nominal(H)} at
-        ages {ages(plan, H)}. Figures at each date use future dollars.
+        Planned coast {nominal(coast.last)} at ages {ages(plan, coast.last)}. Retirement goal{' '}
+        {nominal(H)} at ages {ages(plan, H)}. Figures at each date use future dollars.
       </small>
     </>
   )
@@ -326,8 +424,8 @@ function Paths({ plan, coast }: ScenarioProps) {
         </small>
       </div>
       <p>
-        Each line assumes deposits continue until that partner retires. Circles mark the earliest month
-        you could both stop saving. The dashed vertical line marks your preferred stop date.
+        Each line assumes deposits continue until each partner’s goal age. Circles mark the earliest
+        month you could both coast. The dashed vertical line marks your planned coast date.
       </p>
       <div className={s.keys}>
         {labels.map((label, i) => (
@@ -388,7 +486,7 @@ function Paths({ plan, coast }: ScenarioProps) {
         />
         <div className={u.spread}>
           <small>Today</small>
-          <small>Retirement · {duration(H)}</small>
+          <small>Retirement goal · {duration(H)}</small>
         </div>
       </div>
       <details>
@@ -423,18 +521,22 @@ export function Retirement(props: EditorProps) {
   const { plan, b } = props
   const [extra, setExtra] = useState<Cents | null>(cents(0))
   const [funder, setFunder] = useState<Funder>('proportional')
+  const [max401k, setMax401k] = useState<Max401k>([null, null])
+  const [bridge, setBridge] = useState<BridgeOptions>({})
   const [open, setOpen] = useState(true)
   const [setup, setSetup] = useState(!plan.retirement.spendCents)
   const [key, setKey] = useState(0)
   const reset = () => {
     setExtra(cents(0))
     setFunder('proportional')
+    setMax401k([null, null])
+    setBridge({})
     setKey((v) => v + 1)
   }
   let result
   let rangeError = false
   try {
-    result = project(plan, b, extra ?? 0, funder)
+    result = project(plan, b, extra ?? 0, funder, max401k, bridge)
   } catch {
     rangeError = true
   }
@@ -467,65 +569,77 @@ export function Retirement(props: EditorProps) {
           zero and at most 4%.
         </div>
       )}
+      {coast && <Milestones {...props} coast={coast} open={open} />}
       {result && (
         <div className={coast && open ? s.columns : u.stack}>
           <Summary result={result} b={b} />
           {coast &&
             (open ? (
-              <section className={cx(u.panel, u.stack)}>
+              <section className={cx(u.panel, u.stack, s.simulator)}>
                 <div className={u.spread}>
                   <h2>Coast FIRE simulator</h2>
-                  <button
-                    className={u.icon}
-                    aria-label="Close simulator"
-                    onClick={() => {
-                      reset()
-                      setOpen(false)
-                    }}
-                  >
-                    <X size={18} />
-                  </button>
+                  <div className={u.row}>
+                    <button className={u.link} onClick={reset}>
+                      <RotateCcw size={14} /> Reset
+                    </button>
+                    <button
+                      className={u.icon}
+                      aria-label="Close simulator"
+                      onClick={() => {
+                        reset()
+                        setOpen(false)
+                      }}
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
                 </div>
-                <div className={u.fields}>
-                  <Money key={key} label="Extra per month" value={extra} change={setExtra} />
-                  <Select
-                    label="Funded by"
-                    value={funder}
-                    options={{ proportional: 'Shared', a: b.names[0], b: b.names[1] }}
-                    change={setFunder}
-                  />
+                <div className={u.tight}>
+                  <h3>Brokerage</h3>
+                  <div className={u.fields}>
+                    <Money key={key} label="Extra per month" value={extra} change={setExtra} />
+                    <Select
+                      label="Funded by"
+                      value={funder}
+                      options={{ proportional: 'Shared', a: b.names[0], b: b.names[1] }}
+                      change={setFunder}
+                    />
+                  </div>
+                  <div className={s.slider}>
+                    <input
+                      type="range"
+                      aria-label="Extra monthly investment"
+                      min="0"
+                      max={Math.max(250000, extra ?? 0)}
+                      value={extra ?? 0}
+                      step={2500}
+                      onChange={(e) => {
+                        setExtra(cents(+e.target.value))
+                        setKey(key + 1)
+                      }}
+                    />
+                    <button
+                      className={u.mini}
+                      onClick={() => {
+                        setExtra(sum(extra ?? 0, 50000))
+                        setKey(key + 1)
+                      }}
+                    >
+                      +$500.00
+                    </button>
+                  </div>
                 </div>
-                <div className={s.slider}>
-                  <input
-                    type="range"
-                    aria-label="Extra monthly investment"
-                    min="0"
-                    max={Math.max(250000, extra ?? 0)}
-                    value={extra ?? 0}
-                    step={2500}
-                    onChange={(e) => {
-                      setExtra(cents(+e.target.value))
-                      setKey(key + 1)
-                    }}
-                  />
-                  <button
-                    className={u.mini}
-                    onClick={() => {
-                      setExtra(sum(extra ?? 0, 50000))
-                      setKey(key + 1)
-                    }}
-                  >
-                    +$500.00
-                  </button>
-                  <button className={u.link} onClick={reset}>
-                    <RotateCcw size={14} /> Reset
-                  </button>
-                </div>
+                <MaxContributions {...props} coast={coast} change={setMax401k} />
                 <div className={cx(u.notice, u.tight)}>
                   {b.names.map((name, i) => (
                     <div key={i} className={u.tight}>
                       <Line
-                        label={name + ' adds ' + usd(coast.assigned[i])}
+                        label={
+                          name +
+                          ' adds ' +
+                          usd(sum(coast.assigned[i], coast.deferrals[i].monthlyAdded)) +
+                          ' / month'
+                        }
                         value={
                           coast.remaining[i] < 0 ? (
                             <span className={u.bad}>
@@ -536,9 +650,16 @@ export function Retirement(props: EditorProps) {
                           )
                         }
                       />
-                      {coast.months[i] === 0 && coast.assigned[i] > 0 && (
-                        <small>Inactive for the preferred stop date. No amount is redirected.</small>
+                      {(coast.deferrals[i].added > 0 || coast.deferrals[i].cashChange !== 0) && (
+                        <small>
+                          Take-home {signed(coast.deferrals[i].cashChange)} · Brokerage{' '}
+                          {signed(coast.assigned[i])}
+                        </small>
                       )}
+                      {coast.months[i] === 0 &&
+                        (coast.assigned[i] > 0 || coast.deferrals[i].added > 0) && (
+                          <small>Inactive at the planned coast age. No amount is redirected.</small>
+                        )}
                     </div>
                   ))}
                 </div>
@@ -549,13 +670,26 @@ export function Retirement(props: EditorProps) {
                 Open Coast FIRE simulator
               </button>
             ))}
+          {open && coast && <AccountAccess {...props} coast={coast} />}
         </div>
       )}
-      {open && coast && <Paths {...props} coast={coast} />}
+      {open && coast && (
+        <>
+          <BrokerageBridge
+            {...props}
+            coast={coast}
+            options={bridge}
+            change={setBridge}
+            funder={funder}
+          />
+          <Paths {...props} coast={coast} />
+        </>
+      )}
       <p>
-        Experiments are temporary. Extra deposits come from after-tax cash at month-end. Matches stay
-        fixed. Projections assume flat nominal contributions, constant returns, no volatility or early
-        withdrawals, and that working income covers expenses until both retire.
+        Experiments are temporary. Brokerage deposits use after-tax cash. Extra 401(k) deposits update
+        estimated take-home pay. Matches and expense shares stay fixed. Projections assume flat monthly
+        contributions, constant returns and no volatility. Working income covers expenses until both
+        retire. The bridge tests withdrawals separately from the accumulation projections.
       </p>
     </>
   )

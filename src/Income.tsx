@@ -4,7 +4,7 @@ import { budget } from './budget'
 import type { EditorProps } from './Monthly'
 import type { Person, Plan, Entry } from './model'
 import { labels } from './model'
-import { rules } from './pay'
+import { additionsLimit, employeeLimit, rules } from './pay'
 import type { Income as Pay } from './pay'
 import { pct, usd } from './money'
 import { Avatar, cx, Line, Money, Num, Select, u } from './ui'
@@ -316,10 +316,10 @@ function RuleDetails({ plan }: { plan: Plan }) {
           Medicare at 0.9% over {usd(r.additional * 100)}, SDI at 1.3%.
         </p>
         <p>
-          Base 401(k) deferrals up to {usd(2450000)}, total additions up to the lesser of pay or{' '}
-          {usd(7200000)}. HSA limits are {usd(440000)} for self-only and {usd(875000)} for family. This
-          model excludes catch-up and eligibility rules, multi-tier matches, self-employment, itemized
-          deductions, dependents, credit phaseouts, age adjustments and non-wage income.
+          Base 401(k) deferrals up to {usd(employeeLimit)}, total additions up to the lesser of pay or{' '}
+          {usd(additionsLimit)}. HSA limits are {usd(440000)} for self-only and {usd(875000)} for family.
+          This model excludes catch-up and eligibility rules, multi-tier matches, self-employment,
+          itemized deductions, dependents, credit phaseouts, age adjustments and non-wage income.
         </p>
         <div className={u.row}>
           {Object.entries({

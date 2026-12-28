@@ -78,6 +78,7 @@ export const planSchema = z
       spendCents: amount,
       inflation: growth,
       growth,
+      postRetirementGrowth: growth.optional(),
       withdrawal: z.number().positive().max(4).nullable(),
       includeHsa: z.boolean(),
       jointPercentA: z.int().min(0).max(100).optional(),

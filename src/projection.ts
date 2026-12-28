@@ -6,7 +6,7 @@ import { split } from './budget'
 import { byOwner, monthlySources } from './contributions'
 import type { Adjustments } from './contributions'
 import { contributionTargets, incomes } from './pay'
-import { hsaAccessMonths, independentRetirement, retirementAccessMonths } from './independence'
+import { independentRetirement, retirementAccessMonths, unlockMonth } from './independence'
 export { retirementAccessMonths }
 export type Funder = 'a' | 'b' | 'proportional'
 export type Max401k = Pair<{ target: 'match' | 'limit'; type: 'traditional' | 'roth' } | null>
@@ -49,20 +49,23 @@ function portion(total: Cents, value: number, other: number) {
   return other > 0 ? cents(Math.min(total, round(value))) : total
 }
 
-function accountBalances(ages: Record<Balance['owner'], number>) {
+type Position = Pick<Balance, 'owner' | 'accountType'> & {
+  unlock: number
+  drawdownFactor: number
+  value: (month: number) => number
+  principal?: (month: number) => number
+}
+
+function accountBalances(m: number) {
   const values = { brokerage: 0, taxAdvantaged: 0, hsa: 0, unknown: 0 }
   const reserved = { taxAdvantaged: 0, hsa: 0 }
   const balances = { a: 0, b: 0, shared: 0 }
   const deposits = { a: 0, b: 0, shared: 0 }
-  function add(type: Balance['accountType'], owner: Balance['owner'], value: number, principal = 0) {
+  function add({ accountType: type, owner, principal, unlock }: Position, value: number) {
     balances[owner] += value
-    deposits[owner] += principal
+    deposits[owner] += principal?.(m) ?? 0
     values[type ?? 'unknown'] += value
-    if (
-      (type === 'taxAdvantaged' && ages[owner] < retirementAccessMonths) ||
-      (type === 'hsa' && ages[owner] < hsaAccessMonths)
-    )
-      reserved[type] += value
+    if ((type === 'taxAdvantaged' || type === 'hsa') && m < unlock) reserved[type] += value
   }
   function settle(total: Cents) {
     const unknown = round(values.unknown)
@@ -90,6 +93,57 @@ function accountBalances(ages: Record<Balance['owner'], number>) {
     }
   }
   return { add, settle }
+}
+
+type Snapshot = ReturnType<ReturnType<typeof accountBalances>['settle']>
+export type TimelineMonth = {
+  m: number
+  planned: Pair<Cents>
+  drawdown?: { spending: Cents; withdrawn: Pair<Cents>; accounts: Pair<Snapshot> }
+}
+
+// The goal month is the balance before the first payment. Each subsequent
+// point includes a start-of-month withdrawal and one month of growth.
+function drawdown(
+  positions: Pair<Position[]>,
+  horizon: number,
+  years: number,
+  spendingAt: (m: number) => number,
+) {
+  const portfolios = both((i) => positions[i].map((asset) => ({ asset, amount: asset.value(horizon) })))
+  const rows: TimelineMonth[] = []
+  for (let m = horizon; m < horizon + 12 * years; m++) {
+    const spending = spendingAt(m)
+    const withdrawn = both(() => cents(0))
+    const accounts = both((i) => {
+      const portfolio = portfolios[i]
+      let available = 0
+      for (const { asset, amount } of portfolio) {
+        if (asset.unlock <= m) available += amount
+      }
+      // Draw proportionally from accessible balances without borrowing
+      // against later access dates.
+      const payment = Math.min(spending, available)
+      withdrawn[i] = round(payment)
+      const remaining = available ? (available - payment) / available : 0
+      const { add, settle } = accountBalances(m + 1)
+      let total = 0
+      for (const position of portfolio) {
+        const { asset } = position
+        if (asset.unlock <= m) position.amount *= remaining
+        position.amount *= asset.drawdownFactor
+        total += position.amount
+        add(asset, position.amount)
+      }
+      return settle(round(total))
+    })
+    rows.push({
+      m: m + 1,
+      planned: both((i) => accounts[i].total),
+      drawdown: { spending: round(spending), withdrawn, accounts },
+    })
+  }
+  return rows
 }
 
 export function duration(months: number) {
@@ -169,7 +223,7 @@ export function project(
   bridge: BridgeOptions = {},
   adjustments: Adjustments = {},
 ) {
-  const { spendCents, withdrawal, inflation, growth } = p.retirement
+  const { spendCents, withdrawal, inflation, growth, postRetirementGrowth } = p.retirement
   const partners = p.partners
   if (
     !spendCents ||
@@ -186,7 +240,12 @@ export function project(
   const retire = both((i) => (partners[i].retire! - partners[i].age!) * 12)
   const H = Math.max(...retire)
   const rateNew = rate(growth)
+  // An explicit retirement return models a portfolio-wide allocation change.
+  // Otherwise each holding keeps its existing rate through drawdown.
+  const drawdownFactor = (override?: number | null) =>
+    (1 + rate(postRetirementGrowth ?? override ?? growth)) ** (1 / 12)
   const inflationRate = rate(inflation)
+  const spendingAt = (m: number) => spendCents * (1 + inflationRate) ** (m / 12)
   const monthlyRate = rate(withdrawal) / 12
   const today = (spendCents * 12) / rate(withdrawal)
   const T = today * (1 + inflationRate) ** (H / 12)
@@ -195,6 +254,8 @@ export function project(
     return { ...goal, base: null }
   const holdings = p.balances.map((a) => ({
     ...a,
+    unlock: unlockMonth(p, a.owner, a.accountType),
+    drawdownFactor: drawdownFactor(a.growth),
     value: (m: number) => a.amountCents! * (1 + rate(a.growth ?? growth)) ** (m / 12),
   }))
   const existing = (m: number) => holdings.reduce((v, a) => v + a.value(m), 0)
@@ -254,7 +315,7 @@ export function project(
     const held = existing(m)
     // Only the earlier-retirement check assumes saving until eligibility.
     const values = both((i) => deposits(i ? withExtra : savings, retire, m))
-    const expenses = spendCents * (1 + inflationRate) ** (m / 12)
+    const expenses = spendingAt(m)
     return {
       m,
       need: round(Math.max(0, threshold(m))),
@@ -270,7 +331,7 @@ export function project(
   function earlyRetirement(i: 0 | 1) {
     const m = path.findIndex((row) => row.replacesSpending[i])
     if (m < 0) return null
-    const expenses = spendCents! * (1 + inflationRate) ** (m / 12)
+    const expenses = spendingAt(m)
     const income = (existing(m) + deposits(i ? withExtra : savings, retire, m)) * monthlyRate
     const length = Math.max(0, accessMonth - m)
     const required = bridgeCost(length, expenses, inflationRate, bridge.cash ? 0 : rateNew)
@@ -313,19 +374,27 @@ export function project(
   }
   // Each funding share stops on its own schedule. Ownership determines
   // which account receives the money and when it becomes accessible.
+  const positions = both((i): Position[] => [
+    ...holdings,
+    ...sources[i].map(({ type, owner, parts }) => ({
+      owner,
+      accountType: type,
+      unlock: unlockMonth(p, owner, type),
+      drawdownFactor: drawdownFactor(),
+      value: (m: number) => deposits(parts, months, m),
+      principal: (m: number) => parts[0] * Math.min(m, months[0]) + parts[1] * Math.min(m, months[1]),
+    })),
+  ])
   function accessAt(m: number) {
-    const age = both((i) => partners[i].age! * 12 + m)
-    const ages = { a: age[0], b: age[1], shared: Math.min(...age) }
     return both((scenario) => {
-      const { add, settle } = accountBalances(ages)
-      for (const a of holdings) add(a.accountType, a.owner, a.value(m))
-      const active = both((i) => Math.min(m, months[i]))
-      for (const { type, owner, parts } of sources[scenario]) {
-        const principal = parts[0] * active[0] + parts[1] * active[1]
-        add(type, owner, deposits(parts, months, m), principal)
-      }
+      const { add, settle } = accountBalances(m)
+      for (const asset of positions[scenario]) add(asset, asset.value(m))
       return settle(path[m].planned[scenario])
     })
+  }
+  // Keep the savings milestones and overview independent of the chart's time span.
+  function timeline(years: number): TimelineMonth[] {
+    return [...path, ...drawdown(positions, H, years, spendingAt)]
   }
   const scenarios = both((i) => {
     const contributions = i ? withExtra : savings
@@ -348,18 +417,7 @@ export function project(
     }
   })
   function independent(scenario: 0 | 1) {
-    const additions = sources[scenario].map(({ type, owner, parts }) => ({
-      owner,
-      accountType: type,
-      value: (m: number) => deposits(parts, months, m),
-    }))
-    return independentRetirement(
-      p,
-      [...holdings, ...additions],
-      H,
-      path[H].planned[scenario],
-      goal.future,
-    )
+    return independentRetirement(p, positions[scenario], H, path[H].planned[scenario], goal.future)
   }
   return {
     ...goal,
@@ -374,6 +432,7 @@ export function project(
         deferrals,
         remaining,
         path,
+        timeline,
         scenarios,
         independent,
         accessAt,

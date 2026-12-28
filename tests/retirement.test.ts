@@ -89,6 +89,121 @@ function simplePlan() {
   return p
 }
 
+test('drawdown starts at the later retirement, stops deposits and caps each plan at zero', () => {
+  const p = simplePlan()
+  p.partners[0].retire = 60
+  p.partners[1].stop = 61
+  const projection = project(p, budget(p), 5000, 'b')!
+  const c = projection.base!.coast!
+  const H = projection.horizon
+  const rows = c.timeline(30)
+  assert.equal(H, 72)
+  assert.equal(rows.length, H + 361)
+  assert.deepEqual(rows.slice(0, H + 1), c.path)
+  assert.deepEqual(rows[H].planned, [30300000, 30420000])
+  assert.deepEqual(rows[H + 1].planned, [30200000, 30320000])
+  assert.deepEqual(rows[H + 303].planned, [0, 120000])
+  assert.deepEqual(rows[H + 304].drawdown!.withdrawn, [0, 100000])
+  assert.deepEqual(rows[H + 305].drawdown!.withdrawn, [0, 20000])
+  assert.deepEqual(rows.at(-1)!.planned, [0, 0])
+  assert.deepEqual(rows.at(-1)!.drawdown!.withdrawn, [0, 0])
+  const initial = c.accessAt(H)
+  for (const row of rows.slice(H + 1)) {
+    row.drawdown!.accounts.forEach((v, i) => {
+      assert.deepEqual(v.deposits, initial[i].deposits)
+      assert.equal(v.total, row.planned[i])
+      assert.equal(v.balances.a + v.balances.b + v.balances.shared, v.total)
+      assert.equal(v.available + v.reserved + v.unknown, v.total)
+    })
+  }
+  assert.deepEqual(c.timeline(0), c.path)
+  assert.deepEqual(c.timeline(10), rows.slice(0, H + 121))
+})
+
+test('drawdown inflates spending from today and compounds after each payment without rounding', () => {
+  const p = createPlan(true)
+  const before = structuredClone(p)
+  const rows = project(p, budget(p), 50000)!.base!.coast!.timeline(30)
+  const balances = [10000000, 10000000]
+  const factor = 1.07 ** (1 / 12)
+  for (let m = 0; m < 720; m++) {
+    const spending = m < 360 ? 0 : 400000 * 1.025 ** (m / 12)
+    const row = rows[m + 1]
+    if (m >= 360) {
+      assert.equal(row.drawdown!.spending, round(spending))
+      assert.deepEqual(row.drawdown!.withdrawn, [round(spending), round(spending)])
+    }
+    for (const i of [0, 1]) {
+      const deposit = m < 180 ? 245000 + i * 50000 : 0
+      balances[i] = (balances[i] - spending) * factor + deposit
+      assert.equal(row.planned[i], round(balances[i]))
+    }
+  }
+  assert.deepEqual(p, before)
+})
+
+test('the post-retirement return replaces all rates only after both partners retire', () => {
+  const p = createPlan(true)
+  p.partners[0].retire = 60
+  p.balances[0].growth = 10
+  const simulate = () => {
+    const restored = validate(JSON.parse(JSON.stringify(makeSnapshot(p, 1)))).plan
+    return project(restored, budget(restored), 50000)!.base!.coast!
+  }
+  const original = simulate()
+  const horizon = 360
+  for (const percent of [0, 3.5, -2]) {
+    p.retirement.postRetirementGrowth = percent
+    const c = simulate()
+    assert.deepEqual(c.path, original.path)
+    assert.deepEqual(c.scenarios, original.scenarios)
+    const rows = c.timeline(1)
+    for (const i of [0, 1] as const) {
+      // Replay the two accumulation rates and the new, common drawdown rate.
+      let deposits = 0
+      for (let m = 0; m < horizon; m++)
+        deposits = deposits * 1.07 ** (1 / 12) + (m < 180 ? 245000 + i * 50000 : 0)
+      let balance = 10000000 * 1.1 ** 30 + deposits
+      for (let m = horizon; m < horizon + 12; m++) {
+        balance = (balance - 400000 * 1.025 ** (m / 12)) * (1 + percent / 100) ** (1 / 12)
+        assert.equal(rows[m + 1].planned[i], round(balance))
+      }
+    }
+  }
+  p.retirement.postRetirementGrowth = null
+  assert.deepEqual(simulate().timeline(1), original.timeline(1))
+  p.retirement.postRetirementGrowth = -100
+  assert.throws(simulate)
+})
+
+test('retiring today draws proportionally, respects account returns and waits for access', () => {
+  const p = simplePlan()
+  for (const person of p.partners) person.retire = person.stop = person.age
+  p.partners[0].age = p.partners[0].retire = p.partners[0].stop = 65
+  const joint = p.balances[0]
+  joint.amountCents = cents(200000)
+  p.balances.push(
+    { ...joint, id: 'cash', owner: 'a', accountType: 'brokerage', amountCents: cents(75000) },
+    { ...joint, id: 'stock', owner: 'a', amountCents: cents(225000), growth: 12 },
+    { ...joint, id: 'hsa', owner: 'b', accountType: 'hsa' },
+    { ...joint, id: 'unknown', accountType: undefined },
+  )
+  const rows = project(p, budget(p))!.base!.coast!.timeline(10)
+  const at = (m: number) => rows[m].drawdown!.accounts[0]
+  assert.equal(at(1).brokerage, 50000)
+  assert.equal(at(1).balances.a, 50000 + round(150000 * 1.12 ** (1 / 12)))
+  assert.equal(at(1).reserved, 400000)
+  assert.equal(rows[5].drawdown!.withdrawn[0], 0)
+  assert.equal(rows[6].drawdown!.withdrawn[0], 0)
+  assert.equal(at(6).available, 200000)
+  assert.equal(rows[7].drawdown!.withdrawn[0], 100000)
+  assert.equal(at(8).available, 0)
+  assert.equal(at(72).available, 200000)
+  assert.equal(at(73).hsa, 100000)
+  assert.equal(at(120).total, at(120).unknown)
+  assert.equal(at(120).total, 200000)
+})
+
 test('only brokerage covers the bridge, with extra deposits counted once and partial years exact', () => {
   const p = simplePlan()
   const holding = p.balances[0]

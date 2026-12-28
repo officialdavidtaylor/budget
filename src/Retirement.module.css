@@ -210,6 +210,9 @@
   align-items: end;
   gap: 12px;
 }
+.rates {
+  align-items: end;
+}
 .holding {
   grid-template-columns: 1.4fr 1fr 1fr 1fr 0.7fr auto;
 }
@@ -323,13 +326,45 @@
   padding-top: 0;
 }
 
+.period,
+.legend small {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.period {
+  color: var(--swatch3);
+}
+.period::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.period select {
+  color: var(--text);
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 12px;
+  width: auto;
+}
+.legend small::before {
+  content: '';
+  width: 20px;
+  border-top: 2px solid;
+}
+.legend small:first-child::before {
+  border-top-style: dashed;
+}
 .timeline {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 6px;
 }
-.timeline > input,
-.timeline > div:last-child {
+.timeline > input {
   grid-column: 2;
 }
 .axis {
@@ -345,6 +380,32 @@
 .plot {
   width: 100%;
   height: clamp(135px, 13vw, 195px);
+}
+.jumps {
+  border-radius: var(--small) var(--small) 0 0;
+}
+.jumps button {
+  padding-inline: 4px;
+}
+.jumps button:hover {
+  color: var(--text);
+}
+.readout {
+  display: grid;
+  gap: 5px;
+  background: var(--field);
+  padding: 12px 14px;
+  border-radius: 0 0 var(--small) var(--small);
+  font-size: 13px;
+}
+.readout > div {
+  row-gap: 4px;
+}
+.readout span {
+  row-gap: 3px;
+}
+.projection .compare td:first-child {
+  min-width: 4.5em;
 }
 .data {
   max-height: 360px;
@@ -418,6 +479,10 @@
   }
   .compare :is(th, td):nth-child(3) {
     padding-inline: 5px;
+  }
+  .projection .compare :is(th, td) {
+    padding-inline: 3px;
+    font-size: clamp(10px, 2.6vw, 13px);
   }
   .compare small {
     font-size: 10px;

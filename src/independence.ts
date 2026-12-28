@@ -6,7 +6,16 @@ import type { Cents } from './money'
 export const retirementAccessMonths = 59.5 * 12
 export const hsaAccessMonths = 65 * 12
 
-type Position = Pick<Balance, 'owner' | 'accountType'> & { value: (month: number) => number }
+type Position = Pick<Balance, 'owner'> & { unlock: number; value: (month: number) => number }
+
+export function unlockMonth(plan: Plan, owner: Balance['owner'], type: Balance['accountType']) {
+  const [a, b] = plan.partners
+  const age = owner === 'shared' ? Math.min(a.age!, b.age!) : owner === 'a' ? a.age! : b.age!
+  if (type === 'brokerage') return 0
+  if (type === 'taxAdvantaged') return retirementAccessMonths - age * 12
+  if (type === 'hsa') return hsaAccessMonths - age * 12
+  return Infinity
+}
 
 export function retirementSplits(plan: Plan) {
   const { jointPercentA = 50, spendingPercentA = 50 } = plan.retirement
@@ -29,8 +38,6 @@ export function independentRetirement(
   const shares = retirementSplits(plan)
   const spending = divide(spendCents!, ...shares.spending)
   const targets = divide(finalTarget, ...shares.spending)
-  const initialAge = both((i) => plan.partners[i].age! * 12)
-  const ages = { a: initialAge[0], b: initialAge[1], shared: Math.min(...initialAge) }
   const monthlyRate = rate(withdrawal!) / 12
   const price = 1 + rate(inflation!)
   const tolerance = 0.0001
@@ -39,23 +46,12 @@ export function independentRetirement(
   // release date, earlier accounts must cover all payments up to that date.
   const ratio = (price / (1 + rate(growth!))) ** (1 / 12)
   const cost = [0]
-  for (let n = 1; n <= hsaAccessMonths - ages.shared; n++) cost.push(1 + ratio * cost[n - 1])
+  const lastUnlock = unlockMonth(plan, 'shared', 'hsa')
+  for (let n = 1; n <= lastUnlock; n++) cost.push(1 + ratio * cost[n - 1])
 
   const final = { a: 0, b: 0, shared: 0 }
-  const assets = positions
-    .map(({ owner, accountType, value }) => {
-      final[owner] += value(horizon)
-      const unlock =
-        accountType === 'brokerage'
-          ? 0
-          : accountType === 'taxAdvantaged'
-            ? retirementAccessMonths - ages[owner]
-            : accountType === 'hsa'
-              ? hsaAccessMonths - ages[owner]
-              : Infinity
-      return { owner, unlock, value }
-    })
-    .sort((a, b) => a.unlock - b.unlock)
+  for (const asset of positions) final[asset.owner] += asset.value(horizon)
+  const assets = [...positions].sort((a, b) => a.unlock - b.unlock)
   const balances = byOwner(final, finalBalance)
   const joint = divide(balances.shared, ...shares.joint)
 

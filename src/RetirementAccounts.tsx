@@ -20,7 +20,7 @@ function Assumptions({ plan, b, update }: EditorProps) {
             value={r.spendCents}
             change={(spendCents) => set({ spendCents })}
           />
-          <div className={u.fields}>
+          <div className={cx(u.fields, s.rates)}>
             <Num
               label="Inflation (%)"
               decimal
@@ -28,6 +28,14 @@ function Assumptions({ plan, b, update }: EditorProps) {
               max={1000}
               value={r.inflation}
               change={(inflation) => set({ inflation })}
+            />
+            <Num
+              label="Withdrawal rate (%)"
+              decimal
+              min={0.000001}
+              max={4}
+              value={r.withdrawal}
+              change={(withdrawal) => set({ withdrawal })}
             />
             <Num
               label="Annual return (%)"
@@ -38,22 +46,27 @@ function Assumptions({ plan, b, update }: EditorProps) {
               change={(growth) => set({ growth })}
             />
             <Num
-              label="Withdrawal rate (%)"
+              label="Post-retirement return (%)"
               decimal
-              min={0.000001}
-              max={4}
-              value={r.withdrawal}
-              change={(withdrawal) => set({ withdrawal })}
+              min={-99.999999}
+              max={1000}
+              placeholder="Same rates"
+              value={r.postRetirementGrowth ?? null}
+              change={(postRetirementGrowth) => set({ postRetirementGrowth })}
             />
-            <label className={u.check}>
-              <input
-                type="checkbox"
-                checked={r.includeHsa}
-                onChange={(e) => set({ includeHsa: e.target.checked })}
-              />
-              Include future payroll HSA savings
-            </label>
           </div>
+          <small>
+            The post-retirement rate applies to all accounts once you both retire. Leave it blank to keep
+            each account’s annual return.
+          </small>
+          <label className={u.check}>
+            <input
+              type="checkbox"
+              checked={r.includeHsa}
+              onChange={(e) => set({ includeHsa: e.target.checked })}
+            />
+            Include future payroll HSA savings
+          </label>
         </div>
         <div className={u.stack}>
           {plan.partners.map((p, i) => {

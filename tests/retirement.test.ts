@@ -5,10 +5,13 @@ import { budget } from '../src/budget'
 import { cents, round } from '../src/money'
 import { project } from '../src/projection'
 
+const traditionalLimit = { type: 'traditional', target: 'limit' } as const
+const rothLimit = { type: 'roth', target: 'limit' } as const
+
 test('coast, spending replacement and retirement goal use distinct dates', () => {
   const p = createPlan(true)
   const before = structuredClone(p)
-  const projection = project(p, budget(p), 0, 'proportional', ['traditional', 'roth'])!
+  const projection = project(p, budget(p), 0, 'proportional', [traditionalLimit, rothLimit])!
   const c = projection.base!.coast!
   assert.deepEqual(
     c.scenarios.map((v) => [v.crossing, v.early?.month]),
@@ -41,7 +44,7 @@ test('monthly increase covers exactly the projected bridge, including inflation 
   const p = createPlan(true)
   const b = budget(p)
   const simulate = (cash: boolean) =>
-    project(p, b, 0, 'proportional', ['roth', 'traditional'], { cash })!.base!.coast!
+    project(p, b, 0, 'proportional', [rothLimit, traditionalLimit], { cash })!.base!.coast!
   const [current, extra] = simulate(false).scenarios
   assert.equal(current.early!.coverage!.additional, 0)
   assert.equal(current.early!.length, 15)

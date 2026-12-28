@@ -3,9 +3,9 @@ import type { Cents, Pair } from './money'
 import type { Balance, Plan } from './model'
 import type { Budget } from './budget'
 import { split } from './budget'
-import { additionsLimit, employeeLimit, incomes } from './pay'
+import { contributionTargets, incomes } from './pay'
 export type Funder = 'a' | 'b' | 'proportional'
-export type Max401k = Pair<'traditional' | 'roth' | null>
+export type Max401k = Pair<{ target: 'match' | 'limit'; type: 'traditional' | 'roth' } | null>
 export const retirementAccessMonths = 59.5 * 12
 export type BridgeOptions = { until?: 'a' | 'b'; cash?: boolean }
 
@@ -13,24 +13,29 @@ function simulate401k(plan: Plan, b: Budget, choices: Max401k, retire: Pair<numb
   const deferrals = both((i) => {
     const { gross, match, traditional, roth } = b.pay[i]
     const current = sum(traditional, roth)
-    const limit = Math.max(0, Math.min(employeeLimit, Math.min(gross, additionsLimit) - match))
+    const targets = contributionTargets(plan.partners[i], gross)
+    const { limit, maxMatch, matchTarget } = targets
     const room = retire[i] ? Math.max(0, limit - current) : 0
-    const type = room ? choices[i] : null
-    return { current, limit, room, type, added: type ? room : 0 }
+    const matchRoom = room && match < maxMatch ? matchTarget - current : 0
+    const choice = choices[i]
+    const added = choice ? (choice.target === 'match' ? matchRoom : room) : 0
+    return { ...targets, current, room, matchRoom, choice: added ? choice : null, added }
   })
-  // Recalculate both paychecks together for joint filers. Keep the original match
-  // and expense shares in the projection, just as for an extra brokerage deposit.
+  // Recalculate both paychecks together for joint filers, keeping expense shares fixed.
   const partners = both((i) => {
-    const { type, added } = deferrals[i]
+    const { choice, added } = deferrals[i]
     const person = plan.partners[i]
-    if (!type) return person
+    if (!choice) return person
+    const { type } = choice
     const amountCents = sum(b.pay[i][type], added)
     return { ...person, [type]: { method: 'annual', amountCents, percent: null } }
   })
   const pay = deferrals.some((d) => d.added) ? incomes({ ...plan, partners }) : b.pay
   return both((i) => ({
     ...deferrals[i],
+    match: pay[i].match,
     monthlyAdded: monthly(deferrals[i].added),
+    monthlyMatchAdded: monthly(pay[i].match - b.pay[i].match),
     cashChange: sum(pay[i].cash, -b.cash[i]),
   }))
 }
@@ -200,11 +205,11 @@ export function project(
   const required = minimum(gap, months, savings, H, rateNew)
   const assigned = split(extra, funder, b.basis)
   const deferrals = simulate401k(p, b, max401k, retire)
-  // Replace the rounded monthly employee deductions with the exact annual maximum
-  // spread over twelve months. The original employer match stays in savings.
+  // Replace existing 401(k) deposits once, spreading annual payroll totals
+  // over twelve months without rounding away fractional cents.
   const withExtra = both((i) => {
-    const current = b.pay[i].kMonthly - b.pay[i].matchMonthly
-    const increase = deferrals[i].type ? Math.max(0, deferrals[i].limit / 12 - current) : 0
+    const { current, added, match } = deferrals[i]
+    const increase = added ? Math.max(0, (current + added + match) / 12 - b.pay[i].kMonthly) : 0
     return sum(savings[i], assigned[i]) + increase
   })
   const remaining = both((i) => sum(b.slosh[i], deferrals[i].cashChange, -assigned[i]))
@@ -304,7 +309,9 @@ export function project(
     return {
       crossing,
       early: earlyRetirement(i),
-      monthly: i ? sum(...savings, extra, ...deferrals.map((v) => v.monthlyAdded)) : sum(...savings),
+      monthly: i
+        ? sum(...savings, extra, ...deferrals.flatMap((v) => [v.monthlyAdded, v.monthlyMatchAdded]))
+        : sum(...savings),
       atStop: round(atStop),
       difference: round(atStop - Math.max(0, threshold(last))),
       atRetirement: round(final + deposits(contributions, months, H)),

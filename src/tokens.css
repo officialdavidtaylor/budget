@@ -134,7 +134,7 @@ button:disabled {
   outline: 2px solid var(--brand);
   outline-offset: 3px;
 }
-input:not([type='checkbox'], [type='range']),
+input:not([type='checkbox'], [type='range'], [type='radio']),
 select {
   background: var(--field);
   border: 1px solid #393a47;
@@ -146,6 +146,7 @@ select {
   font-variant-numeric: tabular-nums;
 }
 input[type='checkbox'],
+input[type='radio'],
 input[type='range'] {
   accent-color: var(--brand);
   cursor: pointer;
@@ -154,7 +155,8 @@ input[type='range'] {
   width: 100%;
   margin: 9px 0;
 }
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
   width: 17px;
   height: 17px;
   flex: none;

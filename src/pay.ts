@@ -36,6 +36,32 @@ export function annual(entry: Entry, gross: number, checks: number) {
   if (entry.method === 'percent') return round(gross * rate(entry.percent ?? 0))
   return cents((entry.amountCents ?? 0) * (entry.method === 'check' ? checks : 1))
 }
+const matchCeiling = (p: Person, gross: number) => gross * rate(p.ceiling ?? 0)
+function employerMatch(p: Person, gross: number, deferrals: number) {
+  return round(rate(p.matchRate ?? 0) * Math.min(deferrals, matchCeiling(p, gross)))
+}
+
+export function contributionTargets(p: Person, gross: number) {
+  const additions = Math.min(gross, additionsLimit)
+  // The employer's contribution can grow with the employee's. Find the largest
+  // whole-cent deferral that still fits both limits after recalculating the match.
+  let limit = 0
+  let high = Math.min(employeeLimit, additions)
+  while (limit < high) {
+    const amount = Math.ceil((limit + high) / 2)
+    if (amount + employerMatch(p, gross, amount) <= additions) limit = amount
+    else high = amount - 1
+  }
+  const ceiling = matchCeiling(p, gross)
+  const maxMatch = employerMatch(p, gross, limit)
+  return {
+    limit,
+    maxMatch,
+    matchTarget: Math.min(limit, Math.ceil(ceiling - Number.EPSILON * ceiling)),
+    matchCapped: maxMatch < employerMatch(p, gross, ceiling),
+  }
+}
+
 export function wages(p: Person) {
   const gross =
     p.job === 'none'
@@ -51,7 +77,7 @@ export function wages(p: Person) {
     traditional = amount(p.traditional),
     roth = amount(p.roth)
   const deferrals = sum(traditional, roth)
-  const match = round(rate(p.matchRate ?? 0) * Math.min(deferrals, gross * rate(p.ceiling ?? 0)))
+  const match = employerMatch(p, gross, deferrals)
   const fica = cents(Math.max(0, gross - insurance - hsa))
   const federal = cents(Math.max(0, fica - traditional))
   const california = cents(Math.max(0, sum(gross, employerHsa, -insurance, -traditional)))

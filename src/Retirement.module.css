@@ -37,6 +37,7 @@
   grid-template-columns: 1.4fr 1fr 1fr 1fr 0.7fr auto;
 }
 .deferral {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -46,12 +47,44 @@
   border-radius: var(--small);
   font-size: 13px;
 }
-.deferral:has(:checked) {
+.deferral:has(:checked:not([value='current'])) {
   background: color-mix(in srgb, var(--purple) 28%, var(--panel));
   border-color: color-mix(in srgb, var(--brand) 55%, var(--line));
 }
-.deferral:has(:disabled) label {
+.target {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  padding-block: 9px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.target + .target {
+  border-top: 1px solid var(--line);
+}
+.target:has(:checked) {
+  color: var(--brand);
+  font-weight: 600;
+}
+.target:has(:disabled),
+.target input:disabled {
   color: var(--muted);
+  cursor: default;
+}
+@container (max-width: 246px) {
+  .target {
+    grid-template-columns: auto 1fr;
+    row-gap: 1px;
+  }
+  .target span:last-child {
+    grid-column: 2;
+    font-size: 12px;
+  }
+  .deferral > div {
+    row-gap: 2px;
+  }
 }
 .dates {
   padding: 4px;

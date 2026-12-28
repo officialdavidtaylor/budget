@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { budget, split } from '../src/budget'
-import { annual, incomes, progressive, rules, wages } from '../src/pay'
+import { annual, contributionTargets, incomes, progressive, rules, wages } from '../src/pay'
 import { cents, divide, funding, monthly, parseMoney, pct, round, sum, usd } from '../src/money'
 import { createPlan, planSchema } from '../src/model'
 import { minimum, project } from '../src/projection'
@@ -219,6 +219,55 @@ test('distinct cutoffs, zero return, mixed balances, invalid coast and insuffici
   plan.retirement.withdrawal = 4.1
   assert.equal(project(plan, b), null)
 })
+const rothLimit = { type: 'roth', target: 'limit' } as const
+const traditionalLimit = { type: 'traditional', target: 'limit' } as const
+const rothMatch = { type: 'roth', target: 'match' } as const
+
+test('the match target combines deferrals and adds only the new match to retirement savings', () => {
+  const plan = createPlan(true)
+  plan.retirement.growth = 0
+  const [a] = plan.partners
+  a.payCents = cents(10000000)
+  a.traditional = { method: 'percent', percent: 2, amountCents: null }
+  a.roth.amountCents = cents(100000)
+  const b = budget(plan)
+  const before = structuredClone(plan)
+  const match = project(plan, b, 0, 'a', [rothMatch, null])!.base!.coast!
+  const limit = project(plan, b, 0, 'a', [rothLimit, null])!.base!.coast!
+  const [d] = match.deferrals
+  assert.equal(d.current, 300000)
+  assert.equal(d.added, 300000)
+  assert.equal(d.monthlyAdded, 25000)
+  assert.equal(d.monthlyMatchAdded, 12500)
+  assert.equal(d.maxMatch, 300000)
+  assert.equal(d.room - d.matchRoom, 1850000)
+  assert.equal(match.remaining[0], b.slosh[0] - 25000)
+  assert.equal(match.remaining[1], b.slosh[1])
+  assert.equal(match.scenarios[1].monthly - match.scenarios[0].monthly, 37500)
+  const [baseline, matched] = match.accessAt(12)
+  assert.equal(matched.brokerage, baseline.brokerage)
+  assert.equal(matched.taxAdvantaged - baseline.taxAdvantaged, 450000)
+  assert.equal(limit.deferrals[0].added, 2150000)
+  assert.equal(limit.deferrals[0].monthlyMatchAdded, 12500)
+  assert.equal(limit.accessAt(12)[1].taxAdvantaged - matched.taxAdvantaged, 1850000)
+  assert.deepEqual(plan, before)
+})
+
+test('the match target never reduces existing savings or adds money without a match', () => {
+  const plan = createPlan(true)
+  const [a, b] = plan.partners
+  b.matchRate = 0
+  const c = project(plan, budget(plan), 0, 'a', [rothMatch, rothMatch])!.base!.coast!
+  assert.equal(c.deferrals[0].maxMatch, 315000)
+  assert.equal(c.deferrals[1].maxMatch, 0)
+  assert.ok(c.deferrals.every((d) => !d.choice && !d.added && !d.matchRoom && d.room > 0))
+  assert.deepEqual(c.scenarios[0], c.scenarios[1])
+  a.traditional.amountCents = cents(0)
+  a.ceiling = 7
+  assert.equal(contributionTargets(a, 10000000).matchTarget, 700000)
+  assert.equal(contributionTargets(a, 10000001).matchTarget, 700001)
+})
+
 test('maxing a 401(k) fills only unused employee room and uses the selected tax treatment', () => {
   const plan = createPlan(true)
   const a = plan.partners[0]
@@ -227,8 +276,8 @@ test('maxing a 401(k) fills only unused employee room and uses the selected tax 
   const b = budget(plan)
   const original = structuredClone(plan)
   const baseline = project(plan, b)!.base!.coast!
-  const roth = project(plan, b, 50000, 'b', ['roth', null])!.base!.coast!
-  const trad = project(plan, b, 50000, 'b', ['traditional', null])!.base!.coast!
+  const roth = project(plan, b, 50000, 'b', [rothLimit, null])!.base!.coast!
+  const trad = project(plan, b, 50000, 'b', [traditionalLimit, null])!.base!.coast!
   assert.equal(roth.deferrals[0].current, 655000)
   assert.equal(roth.deferrals[0].added, 1795000)
   assert.equal(roth.deferrals[1].added, 0)
@@ -243,7 +292,7 @@ test('maxing a 401(k) fills only unused employee room and uses the selected tax 
   assert.deepEqual(plan, original)
 })
 
-test('joint tax preview, exact annual maximum, fixed match and different coast ages', () => {
+test('joint tax preview, exact annual maximum, increased match and different coast ages', () => {
   const plan = createPlan(true)
   plan.joint = true
   plan.retirement.growth = 0
@@ -251,7 +300,7 @@ test('joint tax preview, exact annual maximum, fixed match and different coast a
   plan.partners[1].stop = 37
   plan.partners[0].traditional.amountCents = cents(100000)
   const b = budget(plan)
-  const c = project(plan, b, 50000, 'a', ['traditional', 'roth'])!.base!.coast!
+  const c = project(plan, b, 50000, 'a', [traditionalLimit, rothLimit])!.base!.coast!
   const preview = structuredClone(plan)
   preview.partners[0].traditional.amountCents = cents(2450000)
   preview.partners[1].roth.amountCents = cents(1850000)
@@ -261,7 +310,7 @@ test('joint tax preview, exact annual maximum, fixed match and different coast a
   )
   const extra = c.accessAt(24)[1]
   assert.equal(extra.brokerage, 10000000 + (b.investments[0] + 50000) * 12 + b.investments[1] * 24)
-  assert.equal(extra.taxAdvantaged, 3 * 2450000 + 12 * monthly(50000) + 24 * monthly(225000))
+  assert.equal(extra.taxAdvantaged, 3 * 2450000 + 315000 + 2 * 225000)
   assert.equal(extra.total, c.scenarios[1].atStop)
   assert.equal(extra.total, c.scenarios[1].atRetirement)
   assert.equal(extra.available, extra.brokerage)
@@ -273,7 +322,7 @@ test('401(k) room respects wages, match, annual additions, current deferrals and
   const plan = createPlan(true)
   plan.expenses = []
   const [a, b] = plan.partners
-  const simulate = () => project(plan, budget(plan), 0, 'a', ['roth', 'traditional'])!.base!.coast!
+  const simulate = () => project(plan, budget(plan), 0, 'a', [rothLimit, traditionalLimit])!.base!.coast!
   a.payCents = cents(2000000)
   b.traditional.amountCents = cents(2450000)
   assert.deepEqual(
@@ -286,12 +335,19 @@ test('401(k) room respects wages, match, annual additions, current deferrals and
   b.job = 'none'
   assert.deepEqual(
     simulate().deferrals.map((d) => d.added),
-    [7200000 - 5400000 - 900000, 0],
+    [7200000 - 6000000 - 900000, 0],
   )
+  a.ceiling = 20
+  const capped = project(plan, budget(plan), 0, 'a', [rothMatch, null])!.base!.coast!.deferrals[0]
+  assert.equal(capped.matchCapped, true)
+  assert.equal(capped.added, capped.room)
+  assert.equal(capped.limit, Math.floor(7200000 / 7))
+  assert.equal(capped.maxMatch, 6 * capped.limit)
+  assert.ok(capped.limit + capped.maxMatch <= 7200000)
   a.stop = a.retire = a.age
   const c = simulate()
   assert.deepEqual(
-    c.deferrals.map((d) => d.type),
+    c.deferrals.map((d) => d.choice),
     [null, null],
   )
   assert.deepEqual(c.scenarios[0], c.scenarios[1])
@@ -310,7 +366,7 @@ test('account access changes at the owner’s 59½ birthday, with separate HSA a
     { ...holding, id: 'hsa', owner: 'a', accountType: 'hsa', amountCents: cents(100000) },
     { ...holding, id: 'old', accountType: undefined, amountCents: cents(400000) },
   )
-  const c = project(plan, budget(plan), 1000, 'a', ['roth', 'traditional'])!.base!.coast!
+  const c = project(plan, budget(plan), 1000, 'a', [rothLimit, traditionalLimit])!.base!.coast!
   for (const [m, released] of [
     [5, 0],
     [6, 200000],
@@ -337,7 +393,7 @@ test('investments keep their own returns and types across backups and reconcile 
   assert.equal(before.accessAt(12)[0].hsa, 0)
   plan.retirement.includeHsa = true
   const restored = validate(JSON.parse(JSON.stringify(makeSnapshot(plan, 1)))).plan
-  const c = project(restored, budget(restored), 50000, 'a', [null, 'roth'])!.base!.coast!
+  const c = project(restored, budget(restored), 50000, 'a', [null, rothLimit])!.base!.coast!
   assert.equal(c.accessAt(12)[0].brokerage, 10300000)
   assert.equal(c.accessAt(1)[0].hsa, 15000)
   assert.equal(c.accessAt(1)[0].taxAdvantaged, 245000)

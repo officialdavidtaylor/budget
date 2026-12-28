@@ -8,7 +8,7 @@ import { accountTypes, newId } from './model'
 import { employeeLimit } from './pay'
 import type { Balance, Person } from './model'
 import type { EditorProps } from './Monthly'
-import { cents, pct, signed, sum, usd } from './money'
+import { cents, monthly, pct, signed, sum, usd } from './money'
 import type { Cents } from './money'
 import { cx, Line, Money, Num, Select, u } from './ui'
 import s from './Retirement.module.css'
@@ -291,52 +291,100 @@ function Summary({ result, b }: { result: Projection; b: EditorProps['b'] }) {
 function MaxContributions({ plan, b, coast, change }: ScenarioProps & { change: (v: Max401k) => void }) {
   return (
     <div className={cx(u.tight, u.rule)}>
+      <h3>401(k) contributions</h3>
+      <small>Monthly increases are averages above your current contributions.</small>
       <div className={cx(u.fields, s.deferrals)}>
-        {coast.deferrals.map(({ current, room, type, limit, monthlyAdded }, i) => {
-          const set = (choice: Max401k[number]) => {
-            const next: Max401k = [coast.deferrals[0].type, coast.deferrals[1].type]
-            next[i] = choice
-            change(next)
-          }
+        {coast.deferrals.map((d, i) => {
+          const { current, choice, added, room, matchRoom, maxMatch, matchCapped } = d
           const pay = b.pay[i]
           const name = b.names[i]
-          const preferred = pay.roth && !pay.traditional ? 'roth' : 'traditional'
-          let status = usd(current) + (type ? ' → ' : ' of ') + usd(limit) + ' / year'
+          const type = choice?.type ?? (pay.roth && !pay.traditional ? 'roth' : 'traditional')
+          const set = (next: Max401k[number]) => {
+            const choices: Max401k = [coast.deferrals[0].choice, coast.deferrals[1].choice]
+            choices[i] = next
+            change(choices)
+          }
+          let status = ''
           if (!pay.gross) status = 'No wages'
           else if (plan.partners[i].age === plan.partners[i].retire) status = 'Already at retirement'
-          else if (current > limit) status = 'Above limit · review Income'
-          else if (current === limit) status = 'Already at the limit'
+          else if (current > d.limit) status = 'Above limit · review Income'
+          else if (!room) status = 'Already at the employee limit'
+          const option = (
+            target: 'current' | 'match' | 'limit',
+            label: string,
+            detail: string,
+            disabled = false,
+          ) => (
+            <label className={s.target}>
+              <input
+                type="radio"
+                name={'401k-' + i}
+                aria-label={label}
+                aria-describedby={'401k-' + i + '-' + target}
+                value={target}
+                checked={(choice?.target ?? 'current') === target}
+                disabled={disabled}
+                onChange={() => set(target === 'current' ? null : { target, type })}
+              />
+              <span>{label}</span>
+              <span id={'401k-' + i + '-' + target}>{detail}</span>
+            </label>
+          )
+          const title = name + '’s 401(k)'
           return (
             <div className={s.deferral} key={i}>
-              <label className={u.check}>
-                <input
-                  type="checkbox"
-                  disabled={!room}
-                  checked={!!type}
-                  onChange={(e) => set(e.target.checked ? preferred : null)}
-                />
-                Max out {name}’s 401(k)
-              </label>
-              <small>{status}</small>
-              {type && (
+              <strong>{title}</strong>
+              {status ? (
+                <small>
+                  {status} · {usd(current)} / year
+                </small>
+              ) : (
+                <div role="radiogroup" aria-label={title}>
+                  {option('current', 'Current', usd(current) + ' / year')}
+                  {option(
+                    'match',
+                    matchCapped ? 'Max possible match' : 'Full employer match',
+                    matchRoom
+                      ? signed(monthly(matchRoom)) + ' / mo'
+                      : maxMatch
+                        ? 'Already met'
+                        : 'None set',
+                    !matchRoom,
+                  )}
+                  {option('limit', 'Employee limit', signed(monthly(room)) + ' / mo')}
+                </div>
+              )}
+              {choice && (
                 <>
                   <Select
-                    label={name + '’s extra 401(k)'}
-                    value={type}
-                    options={{ traditional: 'Traditional', roth: 'Roth' }}
-                    change={set}
+                    label={name + ' adds ' + usd(added) + ' / year'}
+                    value={choice.type}
+                    options={{ traditional: 'Traditional 401(k)', roth: 'Roth 401(k)' }}
+                    change={(type) => set({ ...choice, type })}
                   />
-                  <strong className={u.good}>{signed(monthlyAdded)} / month</strong>
+                  <Line label="Employee total" value={usd(current + added) + ' / year'} />
                 </>
               )}
+              <Line label="Employer match" value={usd(d.match) + ' / year'} />
+              {d.monthlyMatchAdded > 0 && (
+                <strong className={u.good}>{signed(d.monthlyMatchAdded)} / month from employer</strong>
+              )}
+              {matchRoom > 0 && room > matchRoom && (
+                <small>
+                  After the full match, add {usd(monthly(room - matchRoom))} more per month to reach the
+                  employee limit.
+                </small>
+              )}
+              {matchCapped && <small>Contribution limits prevent earning the full match.</small>}
             </div>
           )
         })}
       </div>
       <small>
-        Roth and traditional contributions share the {usd(employeeLimit)} employee limit for 2026. Pay
-        and plan limits may lower it. Catch-up contributions are excluded.
-        {coast.deferrals.some((d) => d.type) &&
+        Roth and traditional contributions share the {usd(employeeLimit)} employee limit for 2026.
+        Employer matching is separate. Pay and total contribution limits may lower your maximum. Catch-up
+        contributions are excluded.
+        {coast.deferrals.some((d) => d.choice) &&
           ' Traditional contributions can lower income taxes today. Roth contributions use after-tax pay.'}
       </small>
     </div>
@@ -687,9 +735,9 @@ export function Retirement(props: EditorProps) {
       )}
       <p>
         Experiments are temporary. Brokerage deposits use after-tax cash. Extra 401(k) deposits update
-        estimated take-home pay. Matches and expense shares stay fixed. Projections assume flat monthly
-        contributions, constant returns and no volatility. Working income covers expenses until both
-        retire. The bridge tests withdrawals separately from the accumulation projections.
+        estimated take-home pay and employer matching. Expense shares stay fixed. Projections assume flat
+        monthly contributions, constant returns and no volatility. Working income covers expenses until
+        both retire. The bridge tests withdrawals separately from the accumulation projections.
       </p>
     </>
   )

@@ -6,7 +6,7 @@ You might split groceries evenly, divide rent in proportion to income, and keep 
 
 - **Compare paychecks.** Estimate take-home pay for two California W-2 earners using 2026 tax rules. See how an employer match affects your share of bills without adding cash to your paycheck.
 - **Try a different split.** Change who pays for an expense or savings goal and watch both partners’ remaining cash update.
-- **Explore retirement.** Try extra brokerage deposits or max out either partner’s 401(k) with Roth or traditional contributions. Compare when you could stop contributing (Coast FIRE), when withdrawals could cover expenses (early retirement) and the retirement ages you set. The simulator checks whether your brokerage can cover the months until 59½ and estimates the additional monthly investment needed for that date. Experiments leave your saved budget unchanged.
+- **Explore retirement.** Try extra brokerage deposits or raise either partner’s Roth or traditional 401(k) contributions to earn the full employer match or reach the employee limit. See the extra monthly contributions from each paycheck and employer separately. Compare when you could stop contributing (Coast FIRE), when withdrawals could cover expenses (early retirement) and the retirement ages you set. The simulator checks whether your brokerage can cover the months until 59½ and estimates the additional monthly investment needed for that date. Experiments leave your saved budget unchanged.
 
 Start with the example or choose **Start blank**. You don’t need an account, a bank connection or a transaction history. Your plan stays in this browser profile. Download an unencrypted backup under **Data & privacy** before clearing site data or switching devices.
 

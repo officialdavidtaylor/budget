@@ -21,6 +21,7 @@ export type SimulationControls = {
 type Props = ComparisonProps & {
   controls: SimulationControls
   timeline: Comparison
+  setDollars: (dollars: Comparison['dollars']) => void
   years: number
   setYears: (years: number) => void
   m: number
@@ -235,7 +236,9 @@ function Plot(props: Props) {
         height={bottom + 29}
         role="img"
         aria-label={
-          'Projected portfolio balances by month. Deposits end ' +
+          'Projected portfolio balances by month in ' +
+          (timeline.dollars === 'today' ? 'today’s dollars' : 'future dollars') +
+          '. Deposits end ' +
           nominal(coast.last) +
           ', retirement ' +
           nominal(goal) +
@@ -373,7 +376,8 @@ function Plot(props: Props) {
 
 export function BalanceTimeline(props: Props) {
   const { plan, b, coast, timeline, years, setYears, changed, m, select, controls } = props
-  const { path, currentGoal, goal, end, gaps } = timeline
+  const { path, currentGoal, goal, end, gaps, dollars } = timeline
+  const today = dollars === 'today'
   const { last } = coast
   const labels = changed ? ['Current', 'Adjusted'] : ['Current']
   const row = path[m]
@@ -444,15 +448,25 @@ export function BalanceTimeline(props: Props) {
         </label>
       </div>
       <Deposits {...props} />
-      <div className={u.spread}>
-        <h3>Portfolio balance</h3>
-        <span className={cx(u.row, s.legend)}>
-          {labels.map((label, i) => (
-            <small key={label} style={{ color: colors[i] }}>
-              {label}
-            </small>
-          ))}
-        </span>
+      <div className={s.chartHeader}>
+        <div className={s.chartTitle}>
+          <h3>Portfolio balance</h3>
+          <span className={cx(u.row, s.legend)}>
+            {labels.map((label, i) => (
+              <small key={label} style={{ color: colors[i] }}>
+                {label}
+              </small>
+            ))}
+          </span>
+        </div>
+        <div className={s.dates} role="group" aria-label="Projection dollars">
+          <button aria-pressed={today} onClick={() => props.setDollars('today')}>
+            Today’s dollars
+          </button>
+          <button aria-pressed={!today} onClick={() => props.setDollars('future')}>
+            Future dollars
+          </button>
+        </div>
       </div>
       <Plot {...props} />
       <div className={s.phases}>
@@ -467,6 +481,10 @@ export function BalanceTimeline(props: Props) {
         </span>
       </div>
       <small>
+        {today &&
+          'Amounts reflect today’s purchasing power at ' +
+            plan.retirement.inflation +
+            '% annual inflation. '}
         Drag the dates or use the arrow keys.{' '}
         {different && !controls.individual && 'Linked dates move by the same number of years. '}
         {years === 0
@@ -525,7 +543,7 @@ export function BalanceTimeline(props: Props) {
         return (
           <small key={label} className={u.warn}>
             {changed && label + ' · '}
-            {gap.planned[i] === 0 ? 'Savings run out' : 'Available funds first fall short'}{' '}
+            {gap.shortfall[i] === 'empty' ? 'Savings run out' : 'Available funds first fall short'}{' '}
             {since ? duration(since) + ' into retirement' : 'at retirement'} (
             {ages(plan, gap.m - 1, b.names)}). <button onClick={() => select(gap.m)}>See month</button>
           </small>
@@ -535,6 +553,7 @@ export function BalanceTimeline(props: Props) {
         <input
           type="range"
           aria-label="Projection month"
+          aria-description={today ? 'Amounts in today’s dollars' : 'Amounts in future dollars'}
           min={0}
           max={end}
           value={m}
@@ -565,7 +584,7 @@ export function BalanceTimeline(props: Props) {
           </div>
           {row.spending != null && (
             <div className={u.spread}>
-              {row.withdrawn.every((v) => v === row.spending) ? (
+              {row.withdrawn.every((v, i) => v === row.spending && !row.shortfall[i]) ? (
                 <small>Withdrew {usd(row.spending)} this month.</small>
               ) : (
                 <>
@@ -579,11 +598,17 @@ export function BalanceTimeline(props: Props) {
       </div>
       {first != null && (
         <small>
-          Spending starts at {usd(first)} a month when you both retire and adjusts for inflation.
+          {today
+            ? 'Spending stays at ' + usd(first) + ' a month in today’s dollars. '
+            : 'Spending starts at ' +
+              usd(first) +
+              ' a month when you both retire and adjusts for inflation. '}
           Withdrawals come proportionally from available accounts.{' '}
           {plan.retirement.postRetirementGrowth == null
             ? 'Remaining balances keep their existing returns.'
-            : 'All remaining balances earn ' + plan.retirement.postRetirementGrowth + '% annually.'}
+            : 'All remaining balances earn ' +
+              plan.retirement.postRetirementGrowth +
+              '% annually before inflation.'}
         </small>
       )}
     </div>

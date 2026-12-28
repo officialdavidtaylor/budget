@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ages, duration, nominal, retirementAccessMonths } from './projection'
-import type { Coast, Projection } from './projection'
+import type { Coast, Dollars, Projection } from './projection'
 import { compareTimelines } from './retirementTimeline'
 import type { Comparison } from './retirementTimeline'
 import { BalanceTimeline } from './BalanceTimeline'
@@ -97,12 +97,13 @@ function AccountAccess({
   )
 }
 
-function ChartData({ path, changed }: { path: Comparison['path']; changed: boolean }) {
+function ChartData({ timeline, changed }: { timeline: Comparison; changed: boolean }) {
   const [open, setOpen] = useState(false)
+  const { path, dollars } = timeline
   const showDrawdown = path.at(-1)?.spending != null
   return (
     <details className={u.rule} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Monthly chart data</summary>
+      <summary>Monthly chart data{dollars === 'today' && ' · Today’s dollars'}</summary>
       {open && (
         <div className={cx(u.scroll, s.data)}>
           <table>
@@ -302,35 +303,46 @@ export function RetirementProjection(
   const { result, coast, changed, plan, baseline, controls } = props
   const { future, today, horizon } = result
   const [years, setYears] = useState(30)
+  const [dollars, setDollars] = useState<Dollars>('future')
   const timeline = useMemo(() => {
     try {
-      return compareTimelines(baseline, coast, years)
+      return compareTimelines(baseline, coast, years, dollars)
     } catch (error) {
       if (!(error instanceof RangeError)) throw error
       try {
-        return compareTimelines(baseline, coast, 0)
+        return compareTimelines(baseline, coast, 0, dollars)
       } catch (shorterError) {
         if (!(shorterError instanceof RangeError)) throw shorterError
         return null
       }
     }
-  }, [baseline, coast, years])
+  }, [baseline, coast, years, dollars])
   const [selected, setSelected] = useState<number | null>(null)
   if (!timeline)
     return (
       <div className={u.warn}>
-        The adjusted dates exceed the supported range.{' '}
-        <button onClick={controls.reset}>Reset simulation</button>
+        {dollars === 'today' ? (
+          <>
+            Amounts in today’s dollars exceed the supported range.{' '}
+            <button onClick={() => setDollars('future')}>Show future dollars</button>
+          </>
+        ) : (
+          <>
+            The adjusted dates exceed the supported range.{' '}
+            <button onClick={controls.reset}>Reset simulation</button>
+          </>
+        )}
       </div>
     )
   const { path, end, currentGoal } = timeline
   const m = Math.min(end, selected ?? horizon)
   const retired = m > Math.min(currentGoal, horizon)
   const select = (n: number) => setSelected(n === horizon ? null : n)
-  const current = baseline.scenarios[0]
-  const adjusted = coast.scenarios[1]
-  const amount = adjusted.atRetirement
-  const gap = amount - future
+  const current = path[currentGoal].planned[0]
+  const amount = path[horizon].planned[1]
+  const target = dollars === 'today' ? today : future
+  const gap = amount - target
+  const funded = future ? coast.scenarios[1].atRetirement / future : 1
   let accounts
   try {
     accounts = timeline.accessAt(m)
@@ -347,9 +359,11 @@ export function RetirementProjection(
             controls.reset()
             setSelected(null)
             setYears(30)
+            setDollars('future')
           },
         }}
         timeline={timeline}
+        setDollars={setDollars}
         m={m}
         select={select}
         years={years}
@@ -364,7 +378,7 @@ export function RetirementProjection(
         </small>
       )}
       <div className={cx(u.spread, u.rule)}>
-        <h3>Retirement target</h3>
+        <h3>Retirement target{dollars === 'today' && ' · Today’s dollars'}</h3>
         <small>
           {horizon ? 'In ' + duration(horizon) : 'Today'} · {ages(plan, horizon, props.b.names)}
         </small>
@@ -382,29 +396,30 @@ export function RetirementProjection(
         {changed && (
           <div>
             {horizon === currentGoal
-              ? signed(amount - current.atRetirement) + ' vs. '
+              ? signed(amount - current) + ' vs. '
               : 'Current plan at retirement ' + nominal(currentGoal) + ' · '}
-            <strong>{usd(current.atRetirement)}</strong>
+            <strong>{usd(current)}</strong>
             {horizon === currentGoal && ' in the current plan'}
           </div>
         )}
         <div className={s.track}>
           <div
             style={{
-              width: Math.min(100, future ? (100 * amount) / future : 100) + '%',
+              width: Math.min(100, 100 * funded) + '%',
               background: gap < 0 ? 'var(--caution)' : 'var(--mint)',
             }}
           />
         </div>
         <div className={u.spread}>
           <span>
-            Target <strong>{usd(future)}</strong>
+            Target <strong>{usd(target)}</strong>
           </span>
-          {future > 0 && <strong>{pct(amount / future)} funded</strong>}
+          {future > 0 && <strong>{pct(funded)} funded</strong>}
         </div>
         <div className={u.spread}>
           <small>
-            {usd(today)} today · {usd(plan.retirement.spendCents)}/month at a{' '}
+            {dollars === 'today' ? usd(future) + ' in future dollars' : usd(today) + ' today'} ·{' '}
+            {usd(plan.retirement.spendCents)}/month{dollars === 'today' && ' today'} at a{' '}
             {plan.retirement.withdrawal}% withdrawal rate
           </small>
           <a className={u.link} href="#independent-retirement">
@@ -426,7 +441,7 @@ export function RetirementProjection(
       ) : (
         <p className={u.warn}>Account totals exceed the supported range for this month.</p>
       )}
-      <ChartData path={path} changed={changed} />
+      <ChartData timeline={timeline} changed={changed} />
       <small>
         Before taxes, assuming fixed monthly deposits, {plan.retirement.growth}% annual growth on new
         savings and {plan.retirement.inflation}% inflation. Working income covers expenses until both

@@ -310,6 +310,29 @@
   background: var(--purple);
   color: var(--text);
 }
+.chartHeader,
+.chartTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.chartHeader {
+  container-type: inline-size;
+}
+.chartTitle {
+  flex: 1 1 170px;
+  row-gap: 4px;
+}
+.chartHeader .dates {
+  flex: 0 0 auto;
+}
+@container (max-width: 405px) {
+  .chartHeader .dates {
+    flex-basis: 100%;
+  }
+}
 .access td,
 .access th {
   padding-block: 8px;

@@ -53,21 +53,29 @@ type Position = Pick<Balance, 'owner' | 'accountType'> & {
   unlock: number
   drawdownFactor: number
   value: (month: number) => number
-  principal?: (month: number) => number
+  parts?: Pair<number>
 }
 
-function accountBalances(m: number) {
+export type Dollars = 'future' | 'today'
+const priceIndex = (month: number, inflation: number) => (1 + inflation) ** (month / 12)
+
+function accountBalances(m: number, months: Pair<number>, inflation: number) {
+  const price = priceIndex(m, inflation)
+  // Each deposit is valued at its own month-end, including after deposits stop.
+  const paid = both((i) => factor(Math.min(m, months[i]), 0, inflation))
   const values = { brokerage: 0, taxAdvantaged: 0, hsa: 0, unknown: 0 }
   const reserved = { taxAdvantaged: 0, hsa: 0 }
   const balances = { a: 0, b: 0, shared: 0 }
   const deposits = { a: 0, b: 0, shared: 0 }
-  function add({ accountType: type, owner, principal, unlock }: Position, value: number) {
+  function add({ accountType: type, owner, parts, unlock }: Position, amount: number) {
+    const value = amount / price
     balances[owner] += value
-    deposits[owner] += principal?.(m) ?? 0
+    if (parts) deposits[owner] += parts[0] * paid[0] + parts[1] * paid[1]
     values[type ?? 'unknown'] += value
     if ((type === 'taxAdvantaged' || type === 'hsa') && m < unlock) reserved[type] += value
   }
-  function settle(total: Cents) {
+  function settle(amount: number) {
+    const total = round(amount / price)
     const unknown = round(values.unknown)
     const classified = sum(total, -unknown)
     const brokerage = portion(classified, values.brokerage, values.taxAdvantaged + values.hsa)
@@ -96,10 +104,16 @@ function accountBalances(m: number) {
 }
 
 type Snapshot = ReturnType<ReturnType<typeof accountBalances>['settle']>
+type SpendingGap = 'empty' | 'restricted' | undefined
 export type TimelineMonth = {
   m: number
   planned: Pair<Cents>
-  drawdown?: { spending: Cents; withdrawn: Pair<Cents>; accounts: Pair<Snapshot> }
+  drawdown?: {
+    spending: Cents
+    withdrawn: Pair<Cents>
+    accounts: Pair<Snapshot>
+    shortfall: Pair<SpendingGap>
+  }
 }
 
 // The goal month is the balance before the first payment. Each subsequent
@@ -109,12 +123,16 @@ function drawdown(
   horizon: number,
   years: number,
   spendingAt: (m: number) => number,
+  months: Pair<number>,
+  displayInflation: number,
 ) {
   const portfolios = both((i) => positions[i].map((asset) => ({ asset, amount: asset.value(horizon) })))
   const rows: TimelineMonth[] = []
   for (let m = horizon; m < horizon + 12 * years; m++) {
     const spending = spendingAt(m)
+    const price = priceIndex(m, displayInflation)
     const withdrawn = both(() => cents(0))
+    const shortfall = both<SpendingGap>(() => undefined)
     const accounts = both((i) => {
       const portfolio = portfolios[i]
       let available = 0
@@ -124,9 +142,9 @@ function drawdown(
       // Draw proportionally from accessible balances without borrowing
       // against later access dates.
       const payment = Math.min(spending, available)
-      withdrawn[i] = round(payment)
+      withdrawn[i] = round(payment / price)
       const remaining = available ? (available - payment) / available : 0
-      const { add, settle } = accountBalances(m + 1)
+      const { add, settle } = accountBalances(m + 1, months, displayInflation)
       let total = 0
       for (const position of portfolio) {
         const { asset } = position
@@ -135,12 +153,15 @@ function drawdown(
         total += position.amount
         add(asset, position.amount)
       }
-      return settle(round(total))
+      // Changing display units must never move a shortfall or hide restricted funds.
+      if (payment < spending && round(payment) < round(spending))
+        shortfall[i] = round(total) === 0 ? 'empty' : 'restricted'
+      return settle(total)
     })
     rows.push({
       m: m + 1,
       planned: both((i) => accounts[i].total),
-      drawdown: { spending: round(spending), withdrawn, accounts },
+      drawdown: { spending: round(spending / price), withdrawn, accounts, shortfall },
     })
   }
   return rows
@@ -245,10 +266,10 @@ export function project(
   const drawdownFactor = (override?: number | null) =>
     (1 + rate(postRetirementGrowth ?? override ?? growth)) ** (1 / 12)
   const inflationRate = rate(inflation)
-  const spendingAt = (m: number) => spendCents * (1 + inflationRate) ** (m / 12)
+  const spendingAt = (m: number) => spendCents * priceIndex(m, inflationRate)
   const monthlyRate = rate(withdrawal) / 12
   const today = (spendCents * 12) / rate(withdrawal)
-  const T = today * (1 + inflationRate) ** (H / 12)
+  const T = today * priceIndex(H, inflationRate)
   const goal = { today: round(today), future: round(T), horizon: H }
   if (b.status !== 'Covered' || p.balances.some((v) => v.amountCents == null))
     return { ...goal, base: null }
@@ -314,6 +335,8 @@ export function project(
   // Only the new deposits compound at the common rate. Existing holdings
   // keep their own returns, even after both partners have stopped saving.
   const threshold = (m: number) => existing(m) + (T - final) / growthToEnd(m)
+  const plannedAt = (m: number, i: 0 | 1, held = existing(m)) =>
+    held + deposits(i ? withExtra : savings, months, m)
   const path = Array.from({ length: H + 1 }, (_, m) => {
     const held = existing(m)
     // Only the earlier-retirement check assumes saving until eligibility.
@@ -323,7 +346,7 @@ export function project(
       m,
       need: round(Math.max(0, threshold(m))),
       balances: both((i) => round(held + values[i])),
-      planned: both((i) => round(held + deposits(i ? withExtra : savings, months, m))),
+      planned: both((i) => round(plannedAt(m, i, held))),
       eligible: both((i) => final + values[i] * growthToEnd(m) + tolerance >= T),
       replacesSpending: both((i) => (held + values[i] + tolerance) * monthlyRate >= expenses),
     }
@@ -385,19 +408,27 @@ export function project(
       unlock: unlockMonth(p, owner, type),
       drawdownFactor: drawdownFactor(),
       value: (m: number) => deposits(parts, months, m),
-      principal: (m: number) => parts[0] * Math.min(m, months[0]) + parts[1] * Math.min(m, months[1]),
+      parts,
     })),
   ])
-  function accessAt(m: number) {
+  function accessAt(m: number, dollars: Dollars = 'future') {
     return both((scenario) => {
-      const { add, settle } = accountBalances(m)
+      const { add, settle } = accountBalances(m, months, dollars === 'today' ? inflationRate : 0)
       for (const asset of positions[scenario]) add(asset, asset.value(m))
-      return settle(path[m].planned[scenario])
+      return settle(plannedAt(m, scenario))
     })
   }
   // Keep the savings milestones and overview independent of the chart's time span.
-  function timeline(years: number): TimelineMonth[] {
-    return [...path, ...drawdown(positions, H, years, spendingAt)]
+  function timeline(years: number, dollars: Dollars = 'future'): TimelineMonth[] {
+    const displayInflation = dollars === 'today' ? inflationRate : 0
+    const saving = displayInflation
+      ? path.map(({ m }) => {
+          const price = priceIndex(m, displayInflation)
+          const held = existing(m)
+          return { m, planned: both((i) => round(plannedAt(m, i, held) / price)) }
+        })
+      : path
+    return [...saving, ...drawdown(positions, H, years, spendingAt, months, displayInflation)]
   }
   const scenarios = both((i) => {
     const contributions = i ? withExtra : savings

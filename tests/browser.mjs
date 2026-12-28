@@ -149,6 +149,22 @@ async function workflow(width) {
   await slider.press('ArrowRight')
   await see(projection, 'Withdrew $8,390.27 this month.')
   assert.equal((await row(projected, 'Total'))[1], '$2,871,934.49')
+  const today = btn(projection, 'Today’s dollars')
+  const future = btn(projection, 'Future dollars')
+  const lines = projection.locator('polyline')
+  const nominal = await lines.first().getAttribute('points')
+  assert.equal(await future.getAttribute('aria-pressed'), 'true')
+  await today.press('Space')
+  assert.equal(await today.getAttribute('aria-pressed'), 'true')
+  assert.equal(await slider.inputValue(), '361')
+  assert.notEqual(await lines.first().getAttribute('points'), nominal)
+  await see(projection, 'Withdrew $4,000.00 this month.')
+  await see(projection, '$1,200,000.00')
+  assert.equal((await row(projected, 'Total'))[1], '$1,366,359.28')
+  await review(p)
+  await future.click()
+  assert.equal(await lines.first().getAttribute('points'), nominal)
+  await see(projection, 'Withdrew $8,390.27 this month.')
   await period.selectOption('0')
   assert.equal(await slider.getAttribute('max'), '360')
   await period.selectOption('20')
@@ -192,6 +208,7 @@ async function workflow(width) {
   await individual.check()
   assert.equal(await marker('Alex Retirement age').getAttribute('aria-valuenow'), '30')
   assert.equal(await marker('Sam Retirement age').getAttribute('aria-valuenow'), '29')
+  await today.click()
   await click(p, 'Assumptions')
   assert.deepEqual(await field(p, 'Retirement goal age').evaluateAll((els) => els.map((e) => e.value)), [
     '65',
@@ -203,6 +220,7 @@ async function workflow(width) {
   ])
   await click(p, 'Assumptions')
   await click(projection, 'Reset')
+  assert.equal(await future.getAttribute('aria-pressed'), 'true')
   assert.equal(await individual.isChecked(), false)
   assert.equal(await stop.getAttribute('aria-valuenow'), '15')
   assert.equal(await retire.getAttribute('aria-valuenow'), '30')
@@ -226,6 +244,19 @@ async function workflow(width) {
     '$12,123,997.25',
     '$17,562.98',
   ])
+  await today.click()
+  assert.equal(await slider.inputValue(), '720')
+  assert.match(await slider.getAttribute('aria-valuetext'), /Adjusted balance \$2,755,585.59/)
+  assert.equal((await row(projected, 'Total'))[2], '$2,755,585.59')
+  assert.deepEqual(await chart.locator('tbody tr').last().locator('td').allTextContents(), [
+    '720',
+    '$4,000.00',
+    '$2,013,054.35',
+    '$4,000.00',
+    '$2,755,585.59',
+    '$4,000.00',
+  ])
+  await future.click()
   await chart.locator('summary').click()
   await click(projection, 'Retirement')
   assert.deepEqual(await row(alex, 'Age'), ['Age', '59y 10m', '56y 11m'])

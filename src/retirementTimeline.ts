@@ -1,7 +1,7 @@
 import type { Plan } from './model'
 import { both } from './money'
 import type { Pair } from './money'
-import type { Coast } from './projection'
+import type { Coast, Dollars } from './projection'
 
 // Dates are whole years from today, so partners of different ages share one axis.
 export type Schedule = Pair<{ stop: number; retire: number }>
@@ -63,12 +63,17 @@ export function dateControl(plan: Plan, dates: Schedule, end: number, scope: Sco
 
 // Keep a common end date even when the two scenarios start withdrawing in
 // different months. Only the plan that's retired in a given month draws funds.
-export function compareTimelines(baseline: Coast, adjusted: Coast, years: number) {
+export function compareTimelines(
+  baseline: Coast,
+  adjusted: Coast,
+  years: number,
+  dollars: Dollars = 'future',
+) {
   const currentGoal = baseline.path.length - 1
   const goal = adjusted.path.length - 1
   const end = Math.max(goal, currentGoal + years * 12)
-  const current = baseline.timeline((end - currentGoal) / 12)
-  const trial = baseline === adjusted ? current : adjusted.timeline((end - goal) / 12)
+  const current = baseline.timeline((end - currentGoal) / 12, dollars)
+  const trial = baseline === adjusted ? current : adjusted.timeline((end - goal) / 12, dollars)
   const path = current.map((row, m) => {
     const other = trial[m]
     const spending = row.drawdown?.spending ?? other.drawdown?.spending
@@ -77,18 +82,17 @@ export function compareTimelines(baseline: Coast, adjusted: Coast, years: number
       planned: [row.planned[0], other.planned[1]] as const,
       spending,
       withdrawn: [row.drawdown?.withdrawn[0], other.drawdown?.withdrawn[1]] as const,
+      shortfall: [row.drawdown?.shortfall[0], other.drawdown?.shortfall[1]] as const,
     }
   })
   function accessAt(m: number): ReturnType<Coast['accessAt']> {
-    const a = current[m].drawdown?.accounts ?? baseline.accessAt(m)
+    const a = current[m].drawdown?.accounts ?? baseline.accessAt(m, dollars)
     if (current === trial) return a
-    const b = trial[m].drawdown?.accounts ?? adjusted.accessAt(m)
+    const b = trial[m].drawdown?.accounts ?? adjusted.accessAt(m, dollars)
     return [a[0], b[1]]
   }
-  const gaps = both((i) =>
-    path.find((row) => row.withdrawn[i] != null && row.withdrawn[i] < row.spending!),
-  )
-  return { path, accessAt, gaps, currentGoal, goal, end }
+  const gaps = both((i) => path.find((row) => row.shortfall[i]))
+  return { path, accessAt, gaps, currentGoal, goal, end, dollars }
 }
 
 export type Comparison = ReturnType<typeof compareTimelines>

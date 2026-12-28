@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPlan } from '../src/model'
 import { budget } from '../src/budget'
-import { cents } from '../src/money'
+import { cents, round } from '../src/money'
 import { project } from '../src/projection'
 import { compareTimelines, dateControl, scheduleOf, withSchedule } from '../src/retirementTimeline'
 
@@ -125,4 +125,76 @@ test('individual extra deposits stop at each funder’s date and shorten only th
   assert.ok(chart.gaps[1]!.m < chart.end)
   assert.equal(chart.gaps[0], undefined)
   assert.deepEqual(compareTimelines(saved, saved, 30).path[720].planned[0], chart.path[720].planned[0])
+})
+
+test('today’s dollars value each deposit, withdrawal and closing balance at its own date', () => {
+  const p = createPlan(true)
+  p.retirement.postRetirementGrowth = 3.5
+  const coast = project(p, budget(p), 50000)!.base!.coast!
+  const future = compareTimelines(coast, coast, 30)
+  const today = compareTimelines(coast, coast, 30, 'today')
+  assert.deepEqual(today.path[0], future.path[0])
+  const amounts = [10000000, 10000000]
+  const deposits = [0, 0]
+  for (const row of today.path.slice(1)) {
+    const m = row.m
+    const prices = 1.025 ** (m / 12)
+    const retired = m > 360
+    const accounts = today.accessAt(m)
+    assert.equal(row.spending, retired ? 400000 : undefined)
+    for (const i of [0, 1] as const) {
+      const deposit = m <= 180 ? 245000 + i * 50000 : 0
+      deposits[i] += deposit / prices
+      const payment = retired ? 400000 * 1.025 ** ((m - 1) / 12) : 0
+      amounts[i] = (amounts[i] - payment) * (retired ? 1.035 : 1.07) ** (1 / 12) + deposit
+      assert.equal(row.planned[i], round(amounts[i] / prices))
+      assert.equal(future.path[m].planned[i], round(amounts[i]))
+      assert.equal(row.withdrawn[i], row.spending)
+      const account = accounts[i]
+      assert.equal(account.total, row.planned[i])
+      assert.equal(account.contributed, round(deposits[i]))
+      assert.equal(account.available + account.reserved + account.unknown, account.total)
+      assert.equal(account.balances.a + account.balances.b + account.balances.shared, account.total)
+    }
+  }
+})
+
+test('display rounding preserves the first shortfall and separate retirement dates', () => {
+  const p = createPlan(true)
+  p.retirement.growth = 0
+  p.retirement.inflation = 100
+  p.retirement.spendCents = cents(100000)
+  p.balances[0].amountCents = cents(199999)
+  for (const partner of p.partners) {
+    partner.stop = 35
+    partner.retire = 36
+  }
+  const b = budget(p)
+  const saved = project(p, b)!.base!.coast!
+  const dates = dateControl(p, scheduleOf(p), 10, 'both', 'retire').move(2)
+  const trial = project(withSchedule(p, dates), b)!.base!.coast!
+  const future = compareTimelines(saved, trial, 10)
+  const today = compareTimelines(saved, trial, 10, 'today')
+  assert.deepEqual(future.path[13].withdrawn, [199999, undefined])
+  // The one-cent shortfall rounds away in today's dollars.
+  assert.deepEqual(today.path[13].withdrawn, [100000, undefined])
+  assert.deepEqual(today.path[25].withdrawn, [0, 50000])
+  for (const chart of [future, today]) {
+    assert.deepEqual(
+      chart.gaps.map((v) => v?.m),
+      [13, 25],
+    )
+  }
+})
+
+test('zero inflation gives identical views and negative inflation increases purchasing power', () => {
+  const p = createPlan(true)
+  p.retirement.inflation = 0
+  const flat = project(p, budget(p))!.base!.coast!
+  assert.deepEqual(flat.timeline(10, 'today'), flat.timeline(10))
+  p.retirement.inflation = -2
+  const falling = project(p, budget(p))!.base!.coast!
+  const chart = compareTimelines(falling, falling, 10, 'today')
+  assert.equal(chart.path[361].spending, 400000)
+  assert.ok(chart.path[360].planned[0] > falling.path[360].planned[0])
 })

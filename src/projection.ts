@@ -280,7 +280,10 @@ export function project(
   const months = both((i) => ((partners[i].stop ?? partners[i].retire!) - partners[i].age!) * 12)
   const last = Math.max(...months)
   const required = minimum(gap, months, savings, H, rateNew)
-  const assigned = split(extra, funder, b.basis)
+  const weights = adjustments.extraWeights
+  const assign = (amount: number) =>
+    weights && sum(...weights) ? divide(amount, ...weights) : split(amount, funder, b.basis)
+  const assigned = assign(extra)
   const deferrals = simulate401k(p, b, max401k, retire)
   const sources = [monthlySources(p, b), monthlySources(p, b, adjustments.investments)]
   sources[1].push({
@@ -361,7 +364,7 @@ export function project(
     if (!Number.isSafeInteger(Math.ceil(required))) return { ...result, coverage: null }
     const gap = Math.max(0, required - balance)
     const additional = monthlyGap(gap, (amount) => {
-      const next = split(Math.min(Number.MAX_SAFE_INTEGER, startingExtra + amount), funder, b.basis)
+      const next = assign(Math.min(Number.MAX_SAFE_INTEGER, startingExtra + amount))
       return deposits(
         both((j) => next[j] - original[j]),
         retire,
@@ -428,6 +431,7 @@ export function project(
         months,
         last,
         assigned,
+        customFunding: !!weights && !!sum(...weights),
         cashDelta,
         deferrals,
         remaining,

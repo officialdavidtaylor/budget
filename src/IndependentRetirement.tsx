@@ -9,7 +9,7 @@ import { OwnerLabel } from './RetirementAccounts'
 import { cx, u } from './ui'
 import s from './Retirement.module.css'
 
-type Props = EditorProps & { coast: Coast; changed: boolean }
+type Props = EditorProps & { coast: Coast; baseline: Coast; changed: boolean }
 type Estimate = ReturnType<Coast['independent']>[number]
 
 function Splits({ plan, b, update }: EditorProps) {
@@ -65,6 +65,7 @@ function PersonEstimate({
   plan,
   b,
   coast,
+  baseline,
   index,
   estimates,
   showDelay,
@@ -72,6 +73,7 @@ function PersonEstimate({
   const person = plan.partners[index]
   const shares = retirementSplits(plan)
   const H = coast.path.length - 1
+  const originalH = baseline.path.length - 1
   const age = (v: Estimate) => {
     if (!shares.spending[index]) return 'No spending'
     if (v.readyMonth === null) return 'Not reached'
@@ -114,16 +116,20 @@ function PersonEstimate({
               })}
             <tr>
               <th colSpan={1 + estimates.length}>
-                At the household goal {nominal(H)} · Target {usd(estimates[0].goal.target)}
+                {H === originalH
+                  ? 'At the household goal ' + nominal(H) + ' · Target ' + usd(estimates[0].goal.target)
+                  : 'At each plan’s retirement date'}
               </th>
             </tr>
+            {H !== originalH && rows('Retirement', (_, i) => nominal(i ? H : originalH))}
+            {H !== originalH && rows('Target', (v) => usd(v.goal.target))}
             {rows('Own accounts', (v) => usd(v.goal.own))}
             {rows(shares.joint[index] + '% of joint accounts', (v) => usd(v.goal.joint))}
             {rows('Total assets', (v) => (
               <strong>{usd(v.goal.total)}</strong>
             ))}
             {rows('Household share', (v, i) => {
-              const total = coast.scenarios[i].atRetirement
+              const total = (i ? coast : baseline).scenarios[i].atRetirement
               if (!total) return '—'
               const share = pct(v.goal.total / total)
               return (
@@ -162,7 +168,7 @@ export function IndependentRetirement(props: Props) {
   const { plan, coast, changed, b } = props
   const [edit, setEdit] = useState(false)
   const shares = retirementSplits(plan)
-  const current = coast.independent(0)
+  const current = props.baseline.independent(0)
   const adjusted = changed ? coast.independent(1) : null
   const showDelay = [...current, ...(adjusted ?? [])].some((v) => v.fundedMonth !== v.readyMonth)
   return (
@@ -187,8 +193,8 @@ export function IndependentRetirement(props: Props) {
       {edit && <Splits {...props} />}
       <p>
         Each partner covers their share of spending from their own accounts and their portion of joint
-        assets at a {plan.retirement.withdrawal}% withdrawal rate. Balances show the same household goal
-        date, before withdrawals.
+        assets at a {plan.retirement.withdrawal}% withdrawal rate. Balances are measured when both have
+        retired in each plan, before withdrawals.
       </p>
       {changed && coast.remaining.some((amount) => amount < 0) && (
         <small className={u.warn}>

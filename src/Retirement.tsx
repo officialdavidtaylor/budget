@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, RotateCcw } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { nominal, project } from './projection'
 import type { BridgeOptions, Funder, Max401k } from './projection'
 import { Accounts, OwnerLabel } from './RetirementAccounts'
@@ -7,12 +7,14 @@ import { IndependentRetirement } from './IndependentRetirement'
 import { EarlierRetirement } from './RetirementMilestones'
 import { MonthlyComparison, RetirementProjection } from './RetirementProjection'
 import type { ScenarioProps } from './RetirementProjection'
+import { scheduleOf, withSchedule } from './retirementTimeline'
+import type { Schedule } from './retirementTimeline'
 import { investmentOwner, ownerNames } from './model'
 import type { Owner } from './model'
 import { employeeLimit } from './pay'
 import type { EditorProps } from './Monthly'
 import { cents, monthly, signed, usd } from './money'
-import type { Cents } from './money'
+import type { Cents, Pair } from './money'
 import { cx, Line, Money, Select, u } from './ui'
 import s from './Retirement.module.css'
 
@@ -186,6 +188,9 @@ function SavingsGuide({ plan, b, coast }: ScenarioProps) {
 export function Retirement(props: EditorProps) {
   const { plan, b } = props
   const [extra, setExtra] = useState<Cents | null>(cents(0))
+  const [weights, setWeights] = useState<Pair<Cents>>()
+  const [dates, setDates] = useState<Schedule | null>(null)
+  const [individual, setIndividual] = useState(false)
   const [funder, setFunder] = useState<Funder>('proportional')
   const [owner, setOwner] = useState<Owner>('shared')
   const [investments, setInvestments] = useState<Record<string, Cents>>({})
@@ -196,6 +201,9 @@ export function Retirement(props: EditorProps) {
   const [version, setVersion] = useState(0)
   const reset = () => {
     setExtra(cents(0))
+    setDates(null)
+    setWeights(undefined)
+    setIndividual(false)
     setFunder('proportional')
     setOwner('shared')
     setInvestments({})
@@ -204,22 +212,55 @@ export function Retirement(props: EditorProps) {
     setKey((v) => v + 1)
     setVersion((v) => v + 1)
   }
+  const trial = withSchedule(plan, dates)
   let result
+  let original
   let rangeError = false
   try {
-    result = project(plan, b, extra ?? 0, funder, max401k, bridge, { owner, investments })
+    result = project(trial, b, extra ?? 0, funder, max401k, bridge, {
+      owner,
+      investments,
+      extraWeights: weights,
+    })
+    original = dates
+      ? project(plan, b, 0, funder, [null, null], bridge, { extraWeights: weights })
+      : result
   } catch {
     rangeError = true
   }
   const coast = result?.base?.coast
-  const changed =
+  const baseline = original?.base?.coast
+  const depositsChanged =
     !!extra ||
     !!coast?.deferrals.some((d) => d.added) ||
     b.investmentRows.some((v) => Object.hasOwn(investments, v.id) && investments[v.id] !== v.amount)
+  const changed = !!dates || depositsChanged
+  const controls = {
+    individual,
+    setIndividual,
+    reset,
+    extra: extra ?? cents(0),
+    changeExtra: (amount: Cents, parts?: Pair<Cents>) => {
+      if (parts) setWeights(amount ? parts : undefined)
+      setExtra(amount)
+      setKey((v) => v + 1)
+    },
+    changeDates: (next: Schedule) => {
+      const saved = scheduleOf(plan)
+      const same = next.every((d, i) => d.stop === saved[i].stop && d.retire === saved[i].retire)
+      setDates(same ? null : next)
+    },
+  }
   const names = ownerNames(b.names)
   return (
     <>
-      <Accounts {...props} />
+      <Accounts
+        {...props}
+        update={(next) => {
+          if (next.partners !== plan.partners) setDates(null)
+          props.update(next)
+        }}
+      />
       {rangeError && (
         <div className={u.warn}>
           The projection exceeds the supported range. Adjust the amounts or rates.{' '}
@@ -244,7 +285,7 @@ export function Retirement(props: EditorProps) {
           </p>
         </section>
       )}
-      {result && coast && (
+      {result && coast && baseline && (
         <>
           <div className={expanded ? s.columns : u.stack}>
             <section className={cx(u.panel, u.stack, s.simulator)} aria-label="Contribution simulator">
@@ -259,9 +300,6 @@ export function Retirement(props: EditorProps) {
                       Contribution simulator <ChevronDown size={17} />
                     </button>
                   </h2>
-                  <button className={u.link} onClick={reset}>
-                    <RotateCcw size={14} /> Reset
-                  </button>
                 </div>
                 <small>
                   {!expanded && changed
@@ -306,41 +344,50 @@ export function Retirement(props: EditorProps) {
                         +$500.00
                       </button>
                     </div>
-                    <input
-                      type="range"
-                      aria-label="Extra monthly investment"
-                      aria-valuetext={usd(extra ?? 0)}
-                      min="0"
-                      max={Math.max(250000, extra ?? 0)}
-                      value={extra ?? 0}
-                      step={2500}
-                      onChange={(e) => {
-                        setExtra(cents(+e.target.value))
-                        setKey(key + 1)
-                      }}
-                    />
                     <div className={u.fields}>
-                      <Select
+                      <Select<Funder | 'custom'>
                         label="Funded by"
-                        value={funder}
-                        options={{ proportional: 'Proportional', a: b.names[0], b: b.names[1] }}
-                        change={setFunder}
+                        value={weights ? 'custom' : funder}
+                        options={{
+                          proportional: 'Proportional',
+                          a: b.names[0],
+                          b: b.names[1],
+                          custom: 'Individual amounts',
+                        }}
+                        change={(v) => {
+                          if (v === 'custom') {
+                            setIndividual(true)
+                            setWeights(coast.assigned)
+                          } else {
+                            setWeights(undefined)
+                            setFunder(v)
+                          }
+                        }}
                       />
                       <Select label="Brokerage owner" value={owner} options={names} change={setOwner} />
                     </div>
                   </div>
-                  <MaxContributions {...props} coast={coast} change={setMax401k} />
-                  {changed && <CashImpact {...props} coast={coast} />}
-                  <SavingsGuide {...props} coast={coast} />
+                  <MaxContributions {...props} plan={trial} coast={coast} change={setMax401k} />
+                  {depositsChanged && <CashImpact {...props} coast={coast} />}
+                  <SavingsGuide {...props} plan={trial} coast={coast} />
                 </>
               )}
             </section>
-            {changed && <MonthlyComparison {...props} coast={coast} />}
-            <RetirementProjection {...props} result={result} coast={coast} changed={changed} />
+            <RetirementProjection
+              {...props}
+              plan={trial}
+              result={result}
+              coast={coast}
+              baseline={baseline}
+              changed={changed}
+              controls={controls}
+            />
+            {depositsChanged && <MonthlyComparison {...props} coast={coast} />}
           </div>
-          <IndependentRetirement {...props} coast={coast} changed={changed} />
+          <IndependentRetirement {...props} baseline={baseline} coast={coast} changed={changed} />
           <EarlierRetirement
             {...props}
+            baseline={baseline}
             coast={coast}
             changed={changed}
             options={bridge}

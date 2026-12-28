@@ -1,5 +1,5 @@
 import { ages, duration } from './projection'
-import type { BridgeOptions, Funder } from './projection'
+import type { BridgeOptions, Coast, Funder } from './projection'
 import type { ComparisonProps } from './RetirementProjection'
 import { usd } from './money'
 import { cx, Line, Select, u } from './ui'
@@ -9,19 +9,26 @@ export function EarlierRetirement({
   plan,
   b,
   coast,
+  baseline,
   changed,
   options,
   change,
   funder,
 }: ComparisonProps & {
+  baseline: Coast
   options: BridgeOptions
   change: (options: BridgeOptions) => void
   funder: Funder
 }) {
   const until = coast.bridgeOwner
   const sameAge = plan.partners[0].age === plan.partners[1].age
-  const funderName = funder === 'proportional' ? 'the shared split' : b.names[funder === 'a' ? 0 : 1]
-  const [current, adjusted] = coast.scenarios
+  const funderName = coast.customFunding
+    ? 'your individual funding split'
+    : funder === 'proportional'
+      ? 'the shared split'
+      : b.names[funder === 'a' ? 0 : 1]
+  const current = baseline.scenarios[0]
+  const adjusted = coast.scenarios[1]
   const time = (m: number) => (m < 0 ? 'Not reached' : m === 0 ? 'Now' : ages(plan, m))
   function milestone(label: string, a: number, b: number) {
     const difference = a - b
@@ -96,7 +103,7 @@ export function EarlierRetirement({
             {sameAge ? 'you both turn' : b.names[until === 'a' ? 0 : 1] + ' turns'} 59½?
           </p>
           <div className={changed ? u.two : undefined}>
-            {coast.scenarios.slice(0, changed ? 2 : 1).map(({ early }, i) => {
+            {[current, adjusted].slice(0, changed ? 2 : 1).map(({ early }, i) => {
               const title = i ? 'Adjusted' : 'Current'
               if (!early?.coverage)
                 return (
@@ -120,8 +127,10 @@ export function EarlierRetirement({
                     </strong>
                   </div>
                   <small>
-                    {month === coast.path.length - 1 ? 'At the goal' : 'Early retirement'} ·{' '}
-                    {ages(plan, month, b.names)}
+                    {month === (i ? coast : baseline).path.length - 1
+                      ? 'At the goal'
+                      : 'Early retirement'}{' '}
+                    · {ages(plan, month, b.names)}
                     {length > 0 && ' · ' + duration(length) + ' to cover'}
                   </small>
                   <Line label="Monthly expenses" value={usd(expenses)} />

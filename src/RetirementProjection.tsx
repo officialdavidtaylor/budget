@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react'
 import { ages, duration, nominal, retirementAccessMonths } from './projection'
-import type { Coast, Projection, TimelineMonth } from './projection'
+import type { Coast, Projection } from './projection'
+import { compareTimelines } from './retirementTimeline'
+import type { Comparison } from './retirementTimeline'
+import { BalanceTimeline } from './BalanceTimeline'
+import type { SimulationControls } from './BalanceTimeline'
 import type { EditorProps } from './Monthly'
 import { owners, ownerNames } from './model'
 import type { Owner } from './model'
@@ -13,270 +17,6 @@ import s from './Retirement.module.css'
 export type ScenarioProps = Pick<EditorProps, 'b' | 'plan'> & { coast: Coast }
 export type ComparisonProps = ScenarioProps & { changed: boolean }
 type SnapshotProps = ComparisonProps & { m: number; accounts: ReturnType<Coast['accessAt']> }
-
-const axisAmount = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  notation: 'compact',
-  maximumFractionDigits: 1,
-})
-
-function Timeline({
-  coast,
-  plan,
-  b,
-  changed,
-  path,
-  years,
-  setYears,
-  m,
-  select,
-}: ComparisonProps & {
-  path: TimelineMonth[]
-  years: number
-  setYears: (years: number) => void
-  m: number
-  select: (month: number) => void
-}) {
-  const { last } = coast
-  const H = coast.path.length - 1
-  const end = path.length - 1
-  const first = path[H + 1]?.drawdown
-  const payment = path[m].drawdown
-  const endAges = plan.partners.map((v) => v.stop ?? v.retire)
-  const highest = Math.max(100, ...path.flatMap((v) => v.planned))
-  const scale = 10 ** Math.floor(Math.log10(highest / 2))
-  const peak = Math.ceil(highest / scale) * scale
-  const x = (month: number) => 12 + (976 * month) / (end || 1)
-  const y = (value: number) => 230 - (210 * value) / peak
-  const labels = changed ? ['Current', 'Adjusted'] : ['Current']
-  const colors = ['var(--a)', 'var(--b)']
-  const values = (amounts: Cents[]) => (
-    <span className={u.row}>
-      {labels.map((label, i) => (
-        <strong key={label} style={{ color: colors[i] }}>
-          {changed && label + ' '}
-          {usd(amounts[i])}
-        </strong>
-      ))}
-    </span>
-  )
-  const date = (month: number) => {
-    if (month === H) return 'At retirement · ' + ages(plan, H, b.names)
-    const when =
-      month > H
-        ? duration(month - H) + ' into retirement'
-        : month === 0
-          ? 'Today'
-          : duration(month) + ' from now'
-    return when + ' · ' + ages(plan, month, b.names)
-  }
-  const jump = (month: number, label: string) => (
-    <button aria-pressed={m === month} onClick={() => select(month)}>
-      {label}
-    </button>
-  )
-  return (
-    <div className={u.tight}>
-      <div className={u.spread}>
-        <h3>Balance over time</h3>
-        <label className={s.period}>
-          Drawdown
-          <select
-            aria-label="Years of drawdown"
-            value={years}
-            onChange={(e) => setYears(+e.target.value)}
-          >
-            <option value={0}>Off</option>
-            {[10, 20, 30, 40, 50].map((n) => (
-              <option key={n} value={n}>
-                {n} years
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {changed && (
-        <span className={cx(u.row, s.legend)}>
-          {labels.map((label, i) => (
-            <small key={label} style={{ color: colors[i] }}>
-              {label}
-            </small>
-          ))}
-        </span>
-      )}
-      <div className={s.timeline}>
-        <div className={s.axis} aria-hidden>
-          {[1, 0.5, 0].map((part) => (
-            <small key={part}>{axisAmount.format((peak * part) / 100)}</small>
-          ))}
-        </div>
-        <svg
-          className={s.plot}
-          viewBox="0 0 1000 240"
-          role="img"
-          aria-label={
-            'Projected portfolio balances by month' +
-            (first ? ', including ' + years + ' years of drawdown after retirement' : '')
-          }
-          preserveAspectRatio="none"
-        >
-          {first && (
-            <rect
-              x={x(H)}
-              y="6"
-              width={x(end) - x(H)}
-              height="224"
-              fill="var(--swatch3)"
-              opacity=".08"
-            />
-          )}
-          {[20, 72.5, 125, 177.5, 230].map((v) => (
-            <path key={v} d={'M12 ' + v + 'H988'} stroke="var(--line)" />
-          ))}
-          {labels.map((label, i) => {
-            const points = path.map((row) => x(row.m) + ',' + y(row.planned[i])).join(' ')
-            return (
-              <g key={label}>
-                {i === labels.length - 1 && (
-                  <polygon
-                    points={'12,230 ' + points + ' ' + x(end) + ',230'}
-                    fill={colors[i]}
-                    opacity=".07"
-                  />
-                )}
-                <polyline
-                  points={points}
-                  fill="none"
-                  stroke={colors[i]}
-                  strokeWidth="2.5"
-                  vectorEffect="non-scaling-stroke"
-                  strokeDasharray={changed && !i ? '6 4' : undefined}
-                />
-              </g>
-            )
-          })}
-          {first && (
-            <path
-              d={'M' + x(H) + ' 230V6H988'}
-              stroke="var(--swatch3)"
-              fill="none"
-              vectorEffect="non-scaling-stroke"
-            />
-          )}
-          {(!first || m !== H) && (
-            <path
-              d={'M' + x(m) + ' 6V230'}
-              stroke="var(--secondary)"
-              strokeWidth="2"
-              strokeDasharray="6 5"
-            />
-          )}
-          {labels.map((label, i) => (
-            <ellipse
-              key={label}
-              cx={x(m)}
-              cy={y(path[m].planned[i])}
-              rx="9"
-              ry="6"
-              fill={colors[i]}
-              stroke="var(--panel)"
-              strokeWidth="2"
-            />
-          ))}
-        </svg>
-        <input
-          type="range"
-          aria-label="Projection month"
-          aria-valuetext={
-            payment
-              ? date(m) +
-                ', ' +
-                labels
-                  .map(
-                    (label, i) =>
-                      label +
-                      ' balance ' +
-                      usd(path[m].planned[i]) +
-                      ', withdrawn ' +
-                      usd(payment.withdrawn[i]),
-                  )
-                  .join(', ')
-              : nominal(m) + ', ' + ages(plan, m, b.names)
-          }
-          min={0}
-          max={end}
-          value={m}
-          onChange={(e) => select(+e.target.value)}
-        />
-      </div>
-      <div>
-        <div className={cx(s.dates, s.jumps)} role="group" aria-label="Jump to month">
-          {H > 0 && jump(0, 'Today')}
-          {last > 0 && last < H && jump(last, 'Deposits end')}
-          {jump(H, 'Retirement')}
-          {first && jump(end, '+' + years + 'y')}
-        </div>
-        <div className={s.readout}>
-          <div className={u.spread}>
-            <span>{date(m)}</span>
-            {values(path[m].planned)}
-          </div>
-          {m === H && first && (
-            <div className={u.spread}>
-              <span>{date(end)}</span>
-              {values(path[end].planned)}
-            </div>
-          )}
-          {payment && (
-            <div className={u.spread}>
-              {payment.withdrawn.every((v) => v === payment.spending) ? (
-                <small>Withdrew {usd(payment.spending)} this month.</small>
-              ) : (
-                <>
-                  <small>Withdrawn this month · {usd(payment.spending)} needed</small>
-                  {values(payment.withdrawn)}
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-      {years > 0 && !first && (
-        <small className={u.warn}>
-          Drawdown exceeds the supported range. Try fewer years or lower rates.
-        </small>
-      )}
-      {labels.map((label, i) => {
-        const gap = path.find(({ drawdown: d }) => d && d.withdrawn[i] < d.spending)
-        if (!gap) return null
-        return (
-          <small key={label} className={u.warn}>
-            {changed && label + ' · '}
-            {gap.planned[i] === 0 ? 'Savings run out' : 'Available funds first fall short'}{' '}
-            {gap.m === H + 1 ? 'at retirement' : duration(gap.m - 1 - H) + ' into retirement'} (
-            {ages(plan, gap.m - 1, b.names)}). <button onClick={() => select(gap.m)}>See month</button>
-          </small>
-        )
-      })}
-      <small>
-        {endAges[0] === endAges[1]
-          ? 'You each contribute until age ' + endAges[0]
-          : endAges.map((age, i) => b.names[i] + ' contributes until age ' + age).join('. ')}
-        . This includes each person’s share of joint deposits.
-      </small>
-      {first && (
-        <small>
-          Spending starts at {usd(first.spending)} a month when you both retire and adjusts for
-          inflation. Each month, withdrawals come proportionally from available accounts.{' '}
-          {plan.retirement.postRetirementGrowth == null
-            ? 'Remaining balances keep their existing returns.'
-            : 'All remaining balances earn ' + plan.retirement.postRetirementGrowth + '% annually.'}
-        </small>
-      )}
-    </div>
-  )
-}
 
 function AccountAccess({
   end,
@@ -357,9 +97,9 @@ function AccountAccess({
   )
 }
 
-function ChartData({ path, changed }: { path: TimelineMonth[]; changed: boolean }) {
+function ChartData({ path, changed }: { path: Comparison['path']; changed: boolean }) {
   const [open, setOpen] = useState(false)
-  const showDrawdown = !!path.at(-1)?.drawdown
+  const showDrawdown = path.at(-1)?.spending != null
   return (
     <details className={u.rule} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>Monthly chart data</summary>
@@ -380,11 +120,11 @@ function ChartData({ path, changed }: { path: TimelineMonth[]; changed: boolean 
               {path.map((row) => (
                 <tr key={row.m}>
                   <td>{row.m}</td>
-                  {showDrawdown && <td>{usd(row.drawdown?.spending)}</td>}
+                  {showDrawdown && <td>{usd(row.spending)}</td>}
                   <td>{usd(row.planned[0])}</td>
-                  {showDrawdown && <td>{usd(row.drawdown?.withdrawn[0])}</td>}
+                  {showDrawdown && <td>{usd(row.withdrawn[0])}</td>}
                   {changed && <td>{usd(row.planned[1])}</td>}
-                  {changed && showDrawdown && <td>{usd(row.drawdown?.withdrawn[1])}</td>}
+                  {changed && showDrawdown && <td>{usd(row.withdrawn[1])}</td>}
                 </tr>
               ))}
             </tbody>
@@ -468,8 +208,14 @@ export function MonthlyComparison({ b, coast }: ScenarioProps) {
   )
 }
 
-function OwnerProjection({ coast, b, m, changed, accounts }: SnapshotProps) {
-  const retired = m >= coast.path.length
+function OwnerProjection({
+  coast,
+  b,
+  m,
+  changed,
+  accounts,
+  retired,
+}: SnapshotProps & { retired: boolean }) {
   const [balances, setBalances] = useState(retired)
   const names = ownerNames(b.names)
   const [value, adjusted] = accounts
@@ -538,7 +284,9 @@ function OwnerProjection({ coast, b, m, changed, accounts }: SnapshotProps) {
       <small>
         {(!changed || !balances) &&
           'Shares use new deposits ' +
-            (m >= coast.path.length - 1 ? 'through retirement. ' : 'through the selected month. ')}
+            (m === coast.path.length - 1 && !changed
+              ? 'through retirement. '
+              : 'through the selected month. ')}
         {(!changed || balances) &&
           (retired
             ? 'Balances reflect growth and withdrawals.'
@@ -548,35 +296,75 @@ function OwnerProjection({ coast, b, m, changed, accounts }: SnapshotProps) {
   )
 }
 
-export function RetirementProjection(props: ComparisonProps & { result: Projection }) {
-  const { result, coast, changed, plan } = props
+export function RetirementProjection(
+  props: ComparisonProps & { result: Projection; baseline: Coast; controls: SimulationControls },
+) {
+  const { result, coast, changed, plan, baseline, controls } = props
   const { future, today, horizon } = result
   const [years, setYears] = useState(30)
-  const path = useMemo<TimelineMonth[]>(() => {
+  const timeline = useMemo(() => {
     try {
-      return coast.timeline(years)
+      return compareTimelines(baseline, coast, years)
     } catch (error) {
       if (!(error instanceof RangeError)) throw error
-      return coast.path
+      try {
+        return compareTimelines(baseline, coast, 0)
+      } catch (shorterError) {
+        if (!(shorterError instanceof RangeError)) throw shorterError
+        return null
+      }
     }
-  }, [coast, years])
+  }, [baseline, coast, years])
   const [selected, setSelected] = useState<number | null>(null)
-  const end = path.length - 1
+  if (!timeline)
+    return (
+      <div className={u.warn}>
+        The adjusted dates exceed the supported range.{' '}
+        <button onClick={controls.reset}>Reset simulation</button>
+      </div>
+    )
+  const { path, end, currentGoal } = timeline
   const m = Math.min(end, selected ?? horizon)
+  const retired = m > Math.min(currentGoal, horizon)
   const select = (n: number) => setSelected(n === horizon ? null : n)
-  const [current, adjusted] = coast.scenarios
+  const current = baseline.scenarios[0]
+  const adjusted = coast.scenarios[1]
   const amount = adjusted.atRetirement
   const gap = amount - future
   let accounts
   try {
-    accounts = path[m].drawdown?.accounts ?? coast.accessAt(m)
+    accounts = timeline.accessAt(m)
   } catch (error) {
     if (!(error instanceof RangeError)) throw error
   }
   return (
     <section className={cx(u.panel, u.stack, s.projection)} aria-label="Retirement projection">
-      <div className={u.spread}>
-        <h2>Retirement projection</h2>
+      <BalanceTimeline
+        {...props}
+        controls={{
+          ...controls,
+          reset: () => {
+            controls.reset()
+            setSelected(null)
+            setYears(30)
+          },
+        }}
+        timeline={timeline}
+        m={m}
+        select={select}
+        years={years}
+        setYears={(n) => {
+          setYears(n)
+          select(horizon)
+        }}
+      />
+      {end < currentGoal + years * 12 && (
+        <small className={u.warn}>
+          Drawdown exceeds the supported range. Try fewer years or lower rates.
+        </small>
+      )}
+      <div className={cx(u.spread, u.rule)}>
+        <h3>Retirement target</h3>
         <small>
           {horizon ? 'In ' + duration(horizon) : 'Today'} · {ages(plan, horizon, props.b.names)}
         </small>
@@ -593,8 +381,11 @@ export function RetirementProjection(props: ComparisonProps & { result: Projecti
         </div>
         {changed && (
           <div>
-            {signed(amount - current.atRetirement)} vs. <strong>{usd(current.atRetirement)}</strong> in
-            the current plan
+            {horizon === currentGoal
+              ? signed(amount - current.atRetirement) + ' vs. '
+              : 'Current plan at retirement ' + nominal(currentGoal) + ' · '}
+            <strong>{usd(current.atRetirement)}</strong>
+            {horizon === currentGoal && ' in the current plan'}
           </div>
         )}
         <div className={s.track}>
@@ -621,22 +412,15 @@ export function RetirementProjection(props: ComparisonProps & { result: Projecti
           </a>
         </div>
       </div>
-      <div className={u.rule}>
-        <Timeline
-          {...props}
-          path={path}
-          m={m}
-          select={select}
-          years={years}
-          setYears={(n) => {
-            setYears(n)
-            select(horizon)
-          }}
-        />
-      </div>
       {accounts ? (
         <>
-          <OwnerProjection key={changed + '-' + (m > horizon)} {...props} m={m} accounts={accounts} />
+          <OwnerProjection
+            key={changed + '-' + retired}
+            {...props}
+            m={m}
+            accounts={accounts}
+            retired={retired}
+          />
           <AccountAccess {...props} end={end} m={m} select={select} accounts={accounts} />
         </>
       ) : (

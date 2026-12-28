@@ -8,6 +8,7 @@ import type { Cents, Pair } from './money'
 export type Adjustments = {
   owner?: Owner
   investments?: Record<string, Cents>
+  extraWeights?: Pair<Cents>
 }
 
 // A contribution belongs to one account, even when both partners fund it.

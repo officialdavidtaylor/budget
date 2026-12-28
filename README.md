@@ -1,12 +1,14 @@
 # Tandem
 
-[**Open Tandem**](https://budget.emfsoft.com) to build a monthly budget together. See how much each partner contributes, how much each keeps, and when you could stop saving for retirement.
+[**Open Tandem**](https://budget.emfsoft.com) to build a monthly budget together. See how much each partner contributes, how much each keeps, and how monthly deposits affect your retirement plans.
 
 You might split groceries evenly, divide rent in proportion to income, and keep a student loan separate. Tandem lets you choose a split for each item. If one partner comes up short, you’ll see the gap even when the household has money left over.
 
 - **Compare paychecks.** Estimate take-home pay for two California W-2 earners using 2026 tax rules. See how an employer match affects your share of bills without adding cash to your paycheck.
 - **Try a different split.** Change who pays for an expense or savings goal and watch both partners’ remaining cash update.
-- **Explore retirement.** Try extra brokerage deposits or raise either partner’s Roth or traditional 401(k) contributions to earn the full employer match or reach the employee limit. See the extra monthly contributions from each paycheck and employer separately. Compare when you could stop contributing (Coast FIRE), when withdrawals could cover expenses (early retirement) and the retirement ages you set. The simulator checks whether your brokerage can cover the months until 59½ and estimates the additional monthly investment needed for that date. Experiments leave your saved budget unchanged.
+- **Explore retirement.** Expand either partner or Joint to see which accounts and deposits make up their share. Use **Edit accounts** to choose who owns each investment. The monthly plan split still controls who pays. In **Assumptions**, set retirement ages and optionally choose when each person stops contributing.
+- **Try different contributions.** Adjust monthly plan deposits, add a brokerage deposit or compare 401(k) contributions at the full employer match and employee limit. Move the projection slider to compare deposits and balances by owner at any month. Expand the early retirement estimate to check brokerage coverage until 59½. Experiments leave your saved budget unchanged.
+- **Compare independent retirement ages.** Each estimate uses that person’s own accounts and share of joint assets, including a check for money available before restricted accounts open. In **Edit splits**, set joint ownership and retirement spending separately. Both default to 50/50 and save with your plan. Final shares use the household goal date before withdrawals.
 
 Start with the example or choose **Start blank**. You don’t need an account, a bank connection or a transaction history. Your plan stays in this browser profile. Download an unencrypted backup under **Data & privacy** before clearing site data or switching devices.
 

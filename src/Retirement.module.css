@@ -1,15 +1,197 @@
-.columns {
+.columns,
+.current {
   display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   align-items: start;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-  grid-template-rows: max-content 1fr;
   gap: var(--gap);
 }
-.milestones > div + div {
-  border-left: 1px solid var(--line);
-  padding-left: var(--gap);
+@media (min-width: 901px) {
+  .columns:has(.monthly) {
+    grid-template-rows: max-content 1fr;
+  }
+  .columns:has(.monthly) .simulator {
+    grid-row: 1 / 3;
+  }
 }
-.milestones strong,
+.current {
+  grid-template-columns: minmax(260px, 0.65fr) minmax(0, 1.35fr);
+  gap: clamp(24px, 4vw, 64px);
+}
+.summary {
+  padding: 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+.summary > div:first-of-type {
+  font-size: clamp(26px, 2.5vw, 36px);
+  letter-spacing: -0.045em;
+}
+.summary > div:last-child {
+  font-size: 13px;
+}
+.bar,
+.track {
+  display: flex;
+  height: 9px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--line);
+}
+.bar {
+  margin: 14px 0 20px;
+}
+.bar i + i {
+  box-shadow: -2px 0 0 var(--panel);
+}
+.owner {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  font-weight: 550;
+}
+.owner i {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+}
+.bar [data-owner='a'],
+.owner [data-owner='a'] {
+  background: var(--a);
+}
+.bar [data-owner='b'],
+.owner [data-owner='b'] {
+  background: var(--b);
+}
+.bar [data-owner='shared'],
+.owner [data-owner='shared'] {
+  background: var(--swatch3);
+}
+.owners td,
+.owners th {
+  padding-block: 9px;
+}
+.owners thead th {
+  padding-top: 0;
+}
+.owners tfoot td {
+  border-top: 1px solid var(--line);
+  border-bottom: none;
+  font-weight: 630;
+}
+.compare small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 450;
+}
+.compare :is(th, td):nth-child(3) {
+  background: color-mix(in srgb, var(--purple) 40%, transparent);
+  font-weight: 600;
+  padding-inline: 12px;
+}
+.compare th:nth-child(3) {
+  color: var(--brand);
+  border-radius: var(--small) var(--small) 0 0;
+}
+.compare thead th {
+  padding-top: 8px;
+}
+.compare tfoot td:nth-child(3) {
+  border-radius: 0 0 var(--small) var(--small);
+}
+.decrease {
+  color: var(--swatch3);
+}
+.split {
+  appearance: none;
+  background: transparent center / 100% 6px no-repeat;
+  height: 18px;
+}
+.split::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--text);
+}
+.split::-moz-range-track {
+  background: transparent;
+}
+.personal {
+  padding: var(--gap);
+  background: var(--field);
+  border-radius: var(--small);
+}
+.personal .bar {
+  height: 5px;
+  margin: 5px 0 0;
+}
+.personal .ageResult td:not(:first-child) {
+  font-size: 18px;
+  font-weight: 610;
+  letter-spacing: -0.03em;
+}
+.personal tbody th {
+  padding-top: 18px;
+}
+.personal td:not(:first-child) {
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.personal .owners :is(td, th):not(:first-child) {
+  width: 31%;
+}
+.personal .owners:not(.compare) td:last-child {
+  width: 48%;
+}
+@media (max-width: 1000px) {
+  .people {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 530px) {
+  .personal .ageResult td:not(:first-child) {
+    font-size: 14px;
+  }
+  .personal {
+    padding: 12px;
+  }
+}
+@media (max-width: 370px) {
+  .personal {
+    padding-inline: 6px;
+  }
+  .personal .compare :is(td, th):not(:first-child) {
+    width: auto;
+    padding-inline: 3px;
+  }
+}
+.owners button {
+  text-align: left;
+}
+.owners button svg {
+  color: var(--muted);
+}
+.owners button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.owners .source td {
+  background: var(--field);
+  color: var(--secondary);
+  font-size: 12px;
+  padding-block: 6px;
+}
+.owners .source td:first-child {
+  padding-left: 19px;
+}
+.owners .source td:last-child {
+  padding-right: 4px;
+}
+.current > div:last-child > small {
+  display: block;
+  margin-top: 5px;
+}
+.projection strong,
 .bridge strong {
   font-variant-numeric: tabular-nums;
 }
@@ -18,15 +200,10 @@
   padding: var(--gap);
   border-radius: var(--small);
 }
-@media (min-width: 991px) {
-  .simulator {
-    grid-column: 2;
-    grid-row: 1 / 3;
-  }
-}
 .ageFields,
-.keys,
 .holding,
+.investment,
+.deposit,
 .slider {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -35,6 +212,32 @@
 }
 .holding {
   grid-template-columns: 1.4fr 1fr 1fr 1fr 0.7fr auto;
+}
+.investment {
+  grid-template-columns: 1.5fr 1fr 1fr;
+  align-items: center;
+}
+.deposit {
+  grid-template-columns: 1fr 1fr;
+}
+.deposit small {
+  display: block;
+  margin-top: 3px;
+}
+.slider {
+  grid-template-columns: 1fr auto;
+}
+.simulator input[type='range'] {
+  margin: 0;
+}
+.toggle {
+  font-weight: inherit;
+}
+.toggle svg {
+  color: var(--muted);
+}
+.toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 .deferral {
   container-type: inline-size;
@@ -94,7 +297,7 @@
 }
 .dates button {
   flex: 1 auto;
-  padding: 7px 4px;
+  padding: 6px 12px;
   border-radius: 6px;
   color: var(--muted);
   font-size: 12px;
@@ -119,127 +322,117 @@
 .access tr:last-child td {
   padding-top: 0;
 }
-.track {
-  margin: 15px 0 10px;
-  height: 7px;
-  background: var(--line);
-  border-radius: 8px;
-  overflow: hidden;
+
+.timeline {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 6px;
 }
-.track > div {
-  height: 100%;
-  background: var(--mint);
+.timeline > input,
+.timeline > div:last-child {
+  grid-column: 2;
 }
-.slider {
-  grid-template-columns: 1fr auto;
-  align-items: center;
+.axis {
+  display: flex;
+  flex-direction: column;
+  text-align: right;
+  justify-content: space-between;
+  padding-top: 7px;
 }
-.compare td:nth-child(3) {
-  color: var(--mint);
-}
-.compare td:first-child {
-  min-width: 100px;
+.axis small {
+  font-size: 11px;
 }
 .plot {
-  height: clamp(150px, 18vw, 280px);
   width: 100%;
-}
-.keys {
-  background: var(--field);
-  border-radius: 12px;
-  padding: 16px;
-}
-.keys > div {
-  gap: 4px;
-}
-.keys strong {
-  font-size: 17px;
-  font-weight: 560;
+  height: clamp(135px, 13vw, 195px);
 }
 .data {
   max-height: 360px;
 }
-@media (max-width: 990px) {
+@media (max-width: 1100px) {
   .columns {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
   }
+  .simulator .deferrals {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 990px) {
   .holding {
     grid-template-columns: 1fr 1fr;
   }
 }
-@media (max-width: 800px) {
-  .milestones > div + div {
-    border-left: 0;
-    padding-left: 0;
-    border-top: 1px solid var(--line);
-    padding-top: var(--gap);
+@media (max-width: 900px) {
+  .current,
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .simulator .deferrals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bar {
+    margin: 10px 0;
+  }
+}
+@media (max-width: 900px) and (min-height: 640px) {
+  .columns .monthly {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    box-shadow: 0 -6px 20px #08081066;
+    gap: 6px;
+    padding-block: 10px;
+  }
+  .columns .monthly h2 {
+    font-size: 14px;
+  }
+  .columns .monthly > small {
+    display: none;
+  }
+  .columns .monthly :is(th, td) {
+    padding-block: 3px;
+  }
+  .columns .monthly td small {
+    margin-top: 0;
+  }
+  .columns:has(.monthly) .simulator :is(button, input, select, summary) {
+    scroll-margin-bottom: 220px;
   }
 }
 @media (max-width: 530px) {
   .simulator .deferrals {
     grid-template-columns: 1fr;
   }
-  .access td,
-  .access small {
-    font-size: clamp(10px, 2.9vw, 13px);
-  }
-}
-@media (max-width: 650px) {
-  .keys {
-    grid-template-columns: 1fr;
-  }
-  .keys > div {
-    flex-direction: row;
-    justify-content: space-between;
-  }
-  .keys strong {
-    font-size: 14px;
-  }
   .ageFields {
     gap: 6px;
-    grid-template-columns: 1fr minmax(88px, 1fr) 1fr;
   }
-  .slider {
-    gap: 8px;
+  .access td,
+  .access small,
+  .owners th,
+  .owners td {
+    font-size: clamp(10px, 2.85vw, 13px);
+    padding-inline: 3px;
   }
-}
-@media (max-width: 610px) {
-  .compare,
-  .compare thead,
-  .compare tbody {
-    display: block;
-  }
-  .compare tr {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .owner {
     gap: 5px;
-    border-bottom: 1px solid var(--line);
-    padding-block: 12px;
   }
-  .compare tr > * {
-    border: 0;
-    padding: 0;
-    font-size: clamp(10px, 2.8vw, 13px);
-    white-space: normal;
-    overflow-wrap: anywhere;
+  .compare :is(th, td):nth-child(3) {
+    padding-inline: 5px;
   }
-  .compare tr > *:first-child {
+  .compare small {
+    font-size: 10px;
+  }
+  .owner i {
+    width: 7px;
+    height: 7px;
+  }
+  .owners button {
+    gap: 2px;
+  }
+  .investment {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .investment > div {
     grid-column: 1/-1;
-    text-align: left;
-    font-size: 13px;
-    font-weight: 550;
-  }
-  .compare tr > *:nth-child(2) {
-    text-align: left;
-  }
-  .compare tr > *:nth-child(3) {
-    text-align: center;
-  }
-  .compare thead tr {
-    padding-top: 0;
-  }
-  .compare tbody tr:last-child {
-    border-bottom: 0;
   }
 }

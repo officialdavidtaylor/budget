@@ -447,26 +447,29 @@ export function Outlook({ b, plan, go }: Omit<Props, 'edit'>) {
             Retirement outlook
           </h2>
           <button className={u.link} onClick={() => go('Retirement')}>
-            Coast FIRE <ArrowUpRight size={16} />
+            Contributions <ArrowUpRight size={16} />
           </button>
         </div>
         {result ? (
           <>
             <Line label="Target at retirement" value={usd(result.future)} />
-            {result.base ? (
+            {result.base?.coast ? (
               <>
-                <Line label="Projected assets" value={usd(result.base.assets)} />
                 <Line
-                  label="Required per month to coast"
-                  value={
-                    result.base.coast?.required
-                      ? result.base.coast.required.map((v, i) => b.names[i] + ' ' + usd(v)).join(' · ')
-                      : 'Check coast ages'
-                  }
+                  label="Projected assets"
+                  value={usd(result.base.coast.scenarios[0].atRetirement)}
+                />
+                <Line
+                  label="Monthly contributions"
+                  value={usd(result.base.coast.scenarios[0].monthly)}
                 />
               </>
             ) : (
-              <p>Complete your balances and cover the plan to see projections.</p>
+              <p>
+                {result.base
+                  ? 'Check the contribution end ages in Retirement.'
+                  : 'Complete your balances and cover the plan to see projections.'}
+              </p>
             )}
           </>
         ) : (

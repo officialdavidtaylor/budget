@@ -53,6 +53,7 @@ const expense = z.strictObject({
   split: z.enum(['equal', 'proportional', 'a', 'b']),
   starter: z.boolean(),
   accountType: accountType.optional(),
+  owner: owner.optional(),
 })
 const balance = z.strictObject({
   id,
@@ -79,6 +80,8 @@ export const planSchema = z
       growth,
       withdrawal: z.number().positive().max(4).nullable(),
       includeHsa: z.boolean(),
+      jointPercentA: z.int().min(0).max(100).optional(),
+      spendingPercentA: z.int().min(0).max(100).optional(),
     }),
   })
   .refine((p) => {
@@ -100,6 +103,11 @@ export type Category = z.infer<typeof category>
 export type Expense = z.infer<typeof expense>
 export type Entry = z.infer<typeof entry>
 export type Balance = z.infer<typeof balance>
+export type Owner = Balance['owner']
+export const owners = ['a', 'b', 'shared'] as const
+export const ownerNames = (names: Pair<string>) => ({ a: names[0], b: names[1], shared: 'Joint' })
+export const investmentOwner = (item: Expense): Owner =>
+  item.owner ?? (item.split === 'a' || item.split === 'b' ? item.split : 'shared')
 export const labels = (p: Plan): Pair<string> =>
   both((i) => p.partners[i].name.trim() || 'Partner ' + (i ? 'B' : 'A'))
 export const splitNames = (p: Plan) => ({
@@ -158,7 +166,7 @@ export function createPlan(example = false): Plan {
       name: example ? (i ? 'Sam' : 'Alex') : '',
       age: example ? 35 : null,
       retire: 65,
-      stop: 50,
+      stop: example ? 50 : null,
       job: 'salary',
       payCents: example ? cents(i ? 7500000 : 10500000) : null,
       hours: 40,

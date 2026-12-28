@@ -3,10 +3,13 @@ import type { Cents, Pair } from './money'
 import type { Balance, Plan } from './model'
 import type { Budget } from './budget'
 import { split } from './budget'
+import { byOwner, monthlySources } from './contributions'
+import type { Adjustments } from './contributions'
 import { contributionTargets, incomes } from './pay'
+import { hsaAccessMonths, independentRetirement, retirementAccessMonths } from './independence'
+export { retirementAccessMonths }
 export type Funder = 'a' | 'b' | 'proportional'
 export type Max401k = Pair<{ target: 'match' | 'limit'; type: 'traditional' | 'roth' } | null>
-export const retirementAccessMonths = 59.5 * 12
 export type BridgeOptions = { until?: 'a' | 'b'; cash?: boolean }
 
 function simulate401k(plan: Plan, b: Budget, choices: Max401k, retire: Pair<number>) {
@@ -49,11 +52,15 @@ function portion(total: Cents, value: number, other: number) {
 function accountBalances(ages: Record<Balance['owner'], number>) {
   const values = { brokerage: 0, taxAdvantaged: 0, hsa: 0, unknown: 0 }
   const reserved = { taxAdvantaged: 0, hsa: 0 }
-  function add(type: Balance['accountType'], owner: Balance['owner'], value: number) {
+  const balances = { a: 0, b: 0, shared: 0 }
+  const deposits = { a: 0, b: 0, shared: 0 }
+  function add(type: Balance['accountType'], owner: Balance['owner'], value: number, principal = 0) {
+    balances[owner] += value
+    deposits[owner] += principal
     values[type ?? 'unknown'] += value
     if (
       (type === 'taxAdvantaged' && ages[owner] < retirementAccessMonths) ||
-      (type === 'hsa' && ages[owner] < 65 * 12)
+      (type === 'hsa' && ages[owner] < hsaAccessMonths)
     )
       reserved[type] += value
   }
@@ -68,8 +75,12 @@ function accountBalances(ages: Record<Balance['owner'], number>) {
       portion(taxAdvantaged, reserved.taxAdvantaged, values.taxAdvantaged - reserved.taxAdvantaged),
       portion(hsa, reserved.hsa, values.hsa - reserved.hsa),
     )
+    const contributed = round(deposits.a + deposits.b + deposits.shared)
     return {
       total,
+      contributed,
+      balances: byOwner(balances, total),
+      deposits: byOwner(deposits, contributed),
       brokerage,
       taxAdvantaged,
       hsa,
@@ -88,8 +99,12 @@ export function duration(months: number) {
       .join(' ') || '0m'
   )
 }
-export const ages = (plan: Plan, m: number) =>
-  plan.partners.map((v) => duration(v.age! * 12 + m)).join(' / ')
+// Omit inline labels in tables that already identify the partners in the header.
+export function ages(plan: Plan, m: number, names?: Pair<string>) {
+  const [a, b] = plan.partners.map((v) => duration(v.age! * 12 + m))
+  if (a === b) return names ? 'Age ' + a : a
+  return names ? names[0] + ' ' + a + ' / ' + names[1] + ' ' + b : a + ' / ' + b
+}
 export const nominal = (m: number) => (m === 0 ? 'today' : 'in ' + duration(m))
 
 const tolerance = 0.0001
@@ -152,6 +167,7 @@ export function project(
   funder: Funder = 'proportional',
   max401k: Max401k = [null, null],
   bridge: BridgeOptions = {},
+  adjustments: Adjustments = {},
 ) {
   const { spendCents, withdrawal, inflation, growth } = p.retirement
   const partners = p.partners
@@ -198,45 +214,56 @@ export function project(
     funded: baseline / T,
     gap: round(gap),
   }
-  if (partners.some((v) => v.stop == null || v.stop < v.age! || v.stop > v.retire!))
+  if (partners.some((v) => v.stop != null && (v.stop < v.age! || v.stop > v.retire!)))
     return { ...goal, base: { ...base, coast: null } }
-  const months = both((i) => (partners[i].stop! - partners[i].age!) * 12)
+  const months = both((i) => ((partners[i].stop ?? partners[i].retire!) - partners[i].age!) * 12)
   const last = Math.max(...months)
   const required = minimum(gap, months, savings, H, rateNew)
   const assigned = split(extra, funder, b.basis)
   const deferrals = simulate401k(p, b, max401k, retire)
+  const sources = [monthlySources(p, b), monthlySources(p, b, adjustments.investments)]
+  sources[1].push({
+    name: 'Extra brokerage',
+    type: 'brokerage',
+    owner: adjustments.owner ?? (funder === 'proportional' ? 'shared' : funder),
+    parts: assigned,
+  })
+  const cashDelta = both((i) =>
+    sum(...sources[1].map((v) => v.parts[i]), ...sources[0].map((v) => -v.parts[i])),
+  )
   // Replace existing 401(k) deposits once, spreading annual payroll totals
   // over twelve months without rounding away fractional cents.
   const withExtra = both((i) => {
     const { current, added, match } = deferrals[i]
     const increase = added ? Math.max(0, (current + added + match) / 12 - b.pay[i].kMonthly) : 0
-    return sum(savings[i], assigned[i]) + increase
+    if (increase)
+      sources[1].push({
+        name: 'Extra 401(k)',
+        type: 'taxAdvantaged',
+        owner: partners[i].id,
+        parts: both((j) => (i === j ? increase : 0)),
+      })
+    return sum(savings[i], cashDelta[i]) + increase
   })
-  const remaining = both((i) => sum(b.slosh[i], deferrals[i].cashChange, -assigned[i]))
+  const remaining = both((i) => sum(b.slosh[i], deferrals[i].cashChange, -cashDelta[i]))
   const growthToEnd = (m: number) => (1 + rateNew) ** ((H - m) / 12)
   // Only the new deposits compound at the common rate. Existing holdings
   // keep their own returns, even after both partners have stopped saving.
   const threshold = (m: number) => existing(m) + (T - final) / growthToEnd(m)
   const path = Array.from({ length: H + 1 }, (_, m) => {
     const held = existing(m)
+    // Only the earlier-retirement check assumes saving until eligibility.
     const values = both((i) => deposits(i ? withExtra : savings, retire, m))
     const expenses = spendCents * (1 + inflationRate) ** (m / 12)
     return {
       m,
       need: round(Math.max(0, threshold(m))),
       balances: both((i) => round(held + values[i])),
+      planned: both((i) => round(held + deposits(i ? withExtra : savings, months, m))),
       eligible: both((i) => final + values[i] * growthToEnd(m) + tolerance >= T),
       replacesSpending: both((i) => (held + values[i] + tolerance) * monthlyRate >= expenses),
     }
   })
-  const brokerage = both(() => cents(0))
-  const hsa = both((i) => (p.retirement.includeHsa ? b.pay[i].hsaMonthly : cents(0)))
-  for (const item of b.investmentRows) {
-    if (item.accountType === 'taxAdvantaged') continue
-    const amounts = item.accountType === 'hsa' ? hsa : brokerage
-    amounts[0] = sum(amounts[0], item.parts[0])
-    amounts[1] = sum(amounts[1], item.parts[1])
-  }
   const bridgeOwner = bridge.until ?? (partners[0].age! < partners[1].age! ? 'a' : 'b')
   const untilAge = partners[bridgeOwner === 'a' ? 0 : 1].age!
   const accessMonth = Math.max(0, retirementAccessMonths - untilAge * 12)
@@ -253,10 +280,11 @@ export function project(
     )
     const startingExtra = i ? extra : 0
     const original = i ? assigned : [0, 0]
+    const brokerage = sources[i].filter((s) => s.type === 'brokerage')
     const balance =
       holdingsAtStart +
       deposits(
-        both((j) => brokerage[j] + original[j]),
+        both((j) => sum(...brokerage.map((s) => s.parts[j]))),
         retire,
         m,
       )
@@ -283,41 +311,56 @@ export function project(
       gap <= tolerance ? cents(0) : cents(Math.max(1, round(required) - result.brokerage))
     return { ...result, coverage: { required: round(required), gap: shortfall, additional } }
   }
-  // Unlike the chart's search for the earliest crossing, access assumes each
-  // partner stops contributing at their chosen coast age.
+  // Each funding share stops on its own schedule. Ownership determines
+  // which account receives the money and when it becomes accessible.
   function accessAt(m: number) {
     const age = both((i) => partners[i].age! * 12 + m)
     const ages = { a: age[0], b: age[1], shared: Math.min(...age) }
     return both((scenario) => {
       const { add, settle } = accountBalances(ages)
-      const contributions = scenario ? withExtra : savings
       for (const a of holdings) add(a.accountType, a.owner, a.value(m))
-      partners.forEach(({ id }, i) => {
-        const multiplier = factor(Math.min(m, months[i]), m, rateNew)
-        const taxable = brokerage[i] + (scenario ? assigned[i] : 0)
-        add('brokerage', id, taxable * multiplier)
-        add('hsa', id, hsa[i] * multiplier)
-        add('taxAdvantaged', id, (contributions[i] - taxable - hsa[i]) * multiplier)
-      })
-      return settle(round(existing(m) + deposits(contributions, months, m)))
+      const active = both((i) => Math.min(m, months[i]))
+      for (const { type, owner, parts } of sources[scenario]) {
+        const principal = parts[0] * active[0] + parts[1] * active[1]
+        add(type, owner, deposits(parts, months, m), principal)
+      }
+      return settle(path[m].planned[scenario])
     })
   }
   const scenarios = both((i) => {
     const contributions = i ? withExtra : savings
+    // Compare the configured monthly amounts, independent of the month
+    // selected on the chart or when each person stops contributing.
+    const monthly = round(contributions[0] + contributions[1])
+    const received = { a: 0, b: 0, shared: 0 }
+    for (const { owner, parts } of sources[i]) received[owner] += parts[0] + parts[1]
     const atStop = existing(last) + deposits(contributions, months, last)
     const crossing = path.findIndex((row) => row.eligible[i])
     return {
       crossing,
       early: earlyRetirement(i),
-      monthly: i
-        ? sum(...savings, extra, ...deferrals.flatMap((v) => [v.monthlyAdded, v.monthlyMatchAdded]))
-        : sum(...savings),
+      monthly,
+      monthlyByOwner: byOwner(received, monthly),
       atStop: round(atStop),
       difference: round(atStop - Math.max(0, threshold(last))),
-      atRetirement: round(final + deposits(contributions, months, H)),
+      atRetirement: path[H].planned[i],
       miss: round(Math.max(0, T - final - deposits(contributions, retire, H))),
     }
   })
+  function independent(scenario: 0 | 1) {
+    const additions = sources[scenario].map(({ type, owner, parts }) => ({
+      owner,
+      accountType: type,
+      value: (m: number) => deposits(parts, months, m),
+    }))
+    return independentRetirement(
+      p,
+      [...holdings, ...additions],
+      H,
+      path[H].planned[scenario],
+      goal.future,
+    )
+  }
   return {
     ...goal,
     base: {
@@ -327,10 +370,12 @@ export function project(
         months,
         last,
         assigned,
+        cashDelta,
         deferrals,
         remaining,
         path,
         scenarios,
+        independent,
         accessAt,
         bridgeOwner,
       },

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight, FolderCog, Plus, Trash2 } from 'lucide-react'
 import { budget, line } from './budget'
 import type { Budget } from './budget'
-import { newId, splitNames } from './model'
+import { accountTypes, investmentOwner, newId, ownerNames, splitNames } from './model'
 import type { Category, Expense, Plan } from './model'
 import { funding, pct, usd } from './money'
 import { cx, Line, Modal, Money, Select, u } from './ui'
@@ -33,11 +33,15 @@ export function EditRow({
   const patch = (v: Partial<Expense>) => setRow({ ...row, ...v })
   const existing = plan.expenses.some((r) => r.id === item.id)
   const current = b.groups.flatMap((g) => g.rows).find((r) => r.id === item.id)
+  const investing = b.groups.find((g) => g.id === row.categoryId)?.invest
+  // Keep the inferred owner on older investments when only the funding split changes.
+  const owner = row.owner ?? investmentOwner(b.investmentRows.some((v) => v.id === item.id) ? item : row)
   const valid = row.amountCents !== null && !!row.name.trim()
   const tooLarge = row.cadence === 'annual' && !Number.isSafeInteger(funding(row.amountCents ?? 0) * 12)
   const next = b.ready && row.amountCents !== null && !tooLarge ? line(row, b.basis) : null
   const apply = (remove: boolean) => {
     const saved = { ...row, starter: false, name: row.name.trim() }
+    if (investing) saved.owner = owner
     const expenses = remove
       ? plan.expenses.filter((e) => e.id !== item.id)
       : existing
@@ -102,7 +106,24 @@ export function EditRow({
               options={splitNames(plan)}
               change={(split) => patch({ split })}
             />
+            {investing && (
+              <>
+                <Select
+                  label="Account type"
+                  value={row.accountType ?? 'brokerage'}
+                  options={accountTypes}
+                  change={(accountType) => patch({ accountType })}
+                />
+                <Select
+                  label="Account owner"
+                  value={owner}
+                  options={ownerNames(b.names)}
+                  change={(owner) => patch({ owner })}
+                />
+              </>
+            )}
           </div>
+          {investing && <small>The split determines who pays. The owner receives the investment.</small>}
           {(tooLarge || overflow) && (
             <p className={u.bad}>This amount puts your plan outside the supported range.</p>
           )}
